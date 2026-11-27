@@ -60,3 +60,11 @@ For a single-origin deployment, run `make setup` and `npm --prefix frontend run 
 Use a single app instance with a persistent SQLite volume. Put it behind HTTPS and restrict access to the intended users because the app has a shared history. If the reverse proxy passes client IPs, configure Uvicorn to trust forwarded headers only from that proxy. Health checks can use `/api/health`. Store credentials in the host's backend environment.
 
 Pixel asset attribution is in [CREDITS.md](CREDITS.md).
+
+## Hugging Face models
+
+Add `HF_TOKEN` to `backend/.env` and restart FastAPI. Use a token with permission to make Inference Providers calls and an account with inference credits. Z-Image Turbo and Qwen-Image appear as paid choices in the model menu with an estimated price for the selected aspect ratio. They also work on a setup without Cloudflare credentials. [Hugging Face text-to-image API](https://huggingface.co/docs/inference-providers/tasks/text-to-image) · [Billing](https://huggingface.co/docs/inference-providers/main/pricing)
+
+Z-Image Turbo uses 8 steps by default, with 1–8 available. Qwen-Image uses the provider's 30-step default. At 1024×1024, the listed rates estimate about $0.0052 and $0.04 respectively. Qwen-Image rounds up to whole megapixels. [Z-Image Turbo pricing](https://fal.ai/models/fal-ai/z-image/turbo) · [Qwen-Image pricing](https://fal.ai/models/fal-ai/qwen-image)
+
+Use `.venv/bin/python scripts/model_bench.py --include-paid` to include both models in the six-prompt benchmark. This submits paid requests.

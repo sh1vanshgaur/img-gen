@@ -35,6 +35,7 @@ def main() -> int:
     parser.add_argument("--output", type=Path, default=Path("bench"))
     parser.add_argument("--seed", type=int, default=1729)
     parser.add_argument("--mock", action="store_true", help="Smoke test against a key-free server")
+    parser.add_argument("--include-paid", action="store_true", help="Include billed Hugging Face generations")
     args = parser.parse_args()
     if not 0 <= args.seed <= 2**32 - 1:
         parser.error("--seed must be between 0 and 4294967295")
@@ -46,9 +47,13 @@ def main() -> int:
         with httpx.Client(base_url=args.api, timeout=85, trust_env=False) as client:
             model_request = client.get("/api/models")
             model_request.raise_for_status()
-            models = [model for model in model_request.json() if (model["id"] == "mock") == args.mock]
+            models = [
+                model for model in model_request.json()
+                if (model["id"] == "mock") == args.mock
+                and (args.include_paid or model.get("est_paid_cost_usd") is None)
+            ]
             if not models:
-                print("No matching models. For a real benchmark, configure Cloudflare in backend/.env and restart the API.")
+                print("No matching models. Configure Cloudflare or use --include-paid with Hugging Face enabled.")
                 return 1
             output.mkdir(parents=True, exist_ok=True)
 

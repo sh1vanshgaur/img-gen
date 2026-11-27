@@ -71,6 +71,23 @@ try {
     context, url: process.env.IMG_GEN_BROWSER_URL ?? 'http://127.0.0.1:5173', wait: 'complete',
   })
   await until("document.querySelector('select')?.value === 'mock'", 'Use a key-free API for this test.')
+  if (await evaluate("!!document.querySelector('option[value=qwen-image]')")) {
+    await evaluate(`(() => {
+      const menu = document.querySelector('select')
+      menu.value = 'qwen-image'
+      menu.dispatchEvent(new Event('change', { bubbles: true }))
+    })()`)
+    await until("document.querySelector('.meta').textContent.includes('$0.04')", 'Square Qwen quote should round up')
+    await evaluate("document.querySelector('input[value=\"16:9\"]').click()")
+    await until("document.querySelector('.meta').textContent.includes('$0.02')", 'Changing aspect should update the quote')
+    await evaluate(`(() => {
+      const menu = document.querySelector('select')
+      menu.value = 'mock'
+      menu.dispatchEvent(new Event('change', { bubbles: true }))
+      document.querySelector('input[value="1:1"]').click()
+    })()`)
+    await until("document.querySelector('select').value === 'mock'", 'Mock should remain available')
+  }
   await evaluate("document.documentElement.dataset.theme === 'dark' && document.querySelector('[aria-label=\"Use light theme\"]').click()")
   await until("document.documentElement.dataset.theme === 'light'", 'Light theme should be active')
   await press('/')

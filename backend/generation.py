@@ -10,9 +10,10 @@ from sqlalchemy import delete, select
 
 from . import config
 from .config import ASPECTS, DATA_DIR, MAX_SEED, Aspect
-from .providers import ImageResult, PromptEnhancer
-from .providers.cloudflare import CloudflareProvider, ProviderError, estimate_neurons
+from .providers import ImageProvider, ImageResult, PromptEnhancer, ProviderError
+from .providers.cloudflare import CloudflareProvider, estimate_neurons
 from .providers.gemini import GeminiEnhancer
+from .providers.hugging_face import HuggingFaceProvider, estimate_hf_cost
 from .providers.mock import MockProvider, NoOpEnhancer
 from .quota import Quota, estimate_runs
 from .rate_limit import admit
@@ -90,6 +91,9 @@ async def models(aspect: Aspect = "1:1", steps: Annotated[int | None, Query(ge=1
         {
             "id": id, "label": spec.label, "default_steps": spec.default_steps, "min_steps": spec.min_steps,
             "max_steps": spec.max_steps, "is_default": id == config.DEFAULT_MODEL,
+            "est_paid_cost_usd": (
+                estimate_hf_cost(spec, ASPECTS[aspect]) if isinstance(spec, config.HuggingFaceModelSpec) else None
+            ),
             "free_runs_left": estimate_runs(remaining, estimate_neurons(
                 spec, ASPECTS[aspect], steps if steps is not None and spec.min_steps <= steps <= spec.max_steps
                 else spec.default_steps,
@@ -112,7 +116,13 @@ async def generate(data: GenerateRequest, request: Request) -> Generation:
         raise HTTPException(422, f"{spec.label} accepts {spec.min_steps}–{spec.max_steps} steps.")
 
     is_mock = spec.request_format == "mock"
-    provider = MockProvider() if is_mock else CloudflareProvider(config.ACCOUNT_ID, config.API_TOKEN, spec)
+    provider: ImageProvider
+    if isinstance(spec, config.HuggingFaceModelSpec):
+        provider = HuggingFaceProvider(config.HF_TOKEN, spec)
+    elif is_mock:
+        provider = MockProvider()
+    else:
+        provider = CloudflareProvider(config.ACCOUNT_ID, config.API_TOKEN, spec)
     enhancer: PromptEnhancer = NoOpEnhancer()
     if not is_mock and data.enhance and config.GEMINI_KEY:
         enhancer = GeminiEnhancer(config.GEMINI_KEY, config.CONFIG.gemini.model)
@@ -127,7 +137,7 @@ async def generate(data: GenerateRequest, request: Request) -> Generation:
             headers={"Retry-After": str(retry_after)},
         )
     day = now.date()
-    neurons = estimate_neurons(spec, size, steps)
+    neurons = 0 if isinstance(spec, config.HuggingFaceModelSpec) else estimate_neurons(spec, size, steps)
     usage = quota()
     if neurons and not usage.reserve(day, neurons):
         raise HTTPException(429, "Today's free allowance cannot cover this model. Try a cheaper tier or wait until 00:00 UTC.")

@@ -8,14 +8,7 @@ import httpx
 from PIL import Image
 
 from ..config import CONFIG, ModelSpec
-from . import ImageResult
-
-
-class ProviderError(Exception):
-    def __init__(self, message: str, status: int = 502, *, quota: bool = False):
-        super().__init__(message)
-        self.status = status
-        self.quota = quota
+from . import ImageResult, ProviderError
 
 
 def estimate_neurons(model: ModelSpec, size: tuple[int, int], steps: int) -> float:

@@ -5,6 +5,10 @@ import { APP_NAME, ASPECTS, MAX_PROMPT, type Aspect } from './config'
 import { History } from './History'
 import pixelCat from './assets/pixel-cat.svg'
 
+function formatPrice(amount: number) {
+  return amount.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 4 })
+}
+
 export function App() {
   const [theme, setTheme] = useState(() => localStorage.getItem('img-gen-theme'))
   const [systemDark, setSystemDark] = useState(() => matchMedia('(prefers-color-scheme: dark)').matches)
@@ -13,6 +17,7 @@ export function App() {
   const [modelId, setModelId] = useState('')
   const [prompt, setPrompt] = useState('')
   const [aspect, setAspect] = useState<Aspect>('1:1')
+  const [quotedAspect, setQuotedAspect] = useState<Aspect>('1:1')
   const [seed, setSeed] = useState('')
   const [steps, setSteps] = useState('')
   const [enhance, setEnhance] = useState(true)
@@ -27,6 +32,9 @@ export function App() {
   const resultRegion = useRef<HTMLElement>(null)
   const dark = theme ? theme === 'dark' : systemDark
   const model = models.find(item => item.id === modelId)
+  const price = model?.est_paid_cost_usd
+  const waitingForPrice = price != null && quotedAspect !== aspect
+  const canGenerate = !pending && !!model && model.free_runs_left !== 0 && !!prompt.trim() && !waitingForPrice
 
   useEffect(() => {
     document.title = APP_NAME
@@ -48,8 +56,9 @@ export function App() {
     api<Model[]>(`/models?${params}`, { signal: controller.signal }).then(list => {
       if (controller.signal.aborted) return
       setModels(list)
+      setQuotedAspect(aspect)
       setModelId(current => list.some(item => item.id === current)
-        ? current : (list.find(item => item.is_default)?.id || (list.length === 1 ? list[0].id : '')))
+        ? current : (list.find(item => item.is_default)?.id || list.find(item => item.id === 'mock')?.id || (list.length === 1 ? list[0].id : '')))
     }).catch(() => {
       if (!controller.signal.aborted) setError('Models could not be loaded. Refresh to try again.')
     })
@@ -78,7 +87,7 @@ export function App() {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (pending || !prompt.trim() || !model || model.free_runs_left === 0) return
+    if (!canGenerate || !model) return
     await run({
       prompt, aspect, model: model.id, enhance,
       seed: seed === '' ? undefined : Number(seed),
@@ -151,7 +160,7 @@ export function App() {
             <label className="model-label">Model
               <select value={modelId} onChange={event => { setModelId(event.target.value); setSteps('') }}>
                 {!model && <option value="" disabled>Choose a model</option>}
-                {models.map(item => <option value={item.id} key={item.id}>{item.label}{item.free_runs_left === 0 ? ' (limit reached)' : ''}</option>)}
+                {models.map(item => <option value={item.id} key={item.id}>{item.label}{item.est_paid_cost_usd != null ? ' (paid)' : ''}{item.free_runs_left === 0 ? ' (limit reached)' : ''}</option>)}
               </select>
             </label>
             <fieldset className="ratios">
@@ -161,7 +170,7 @@ export function App() {
                 <span>{ratio}</span>
               </label>)}</div>
             </fieldset>
-            <button type="submit" className="primary" disabled={pending || !model || model.free_runs_left === 0 || !prompt.trim()}>{pending ? 'Generating…' : 'Generate'}</button>
+            <button type="submit" className="primary" disabled={!canGenerate}>{pending ? 'Generating…' : 'Generate'}</button>
           </div>
           <details className="advanced" ref={advanced}>
             <summary>Advanced</summary>
@@ -172,7 +181,8 @@ export function App() {
             </div>
           </details>
         </form>
-        <p className="meta" aria-live="polite">{model?.id === 'mock' ? 'Mock mode' : model?.free_runs_left === 0
+        <p className="meta" aria-live="polite">{model?.id === 'mock' ? 'Mock mode' : waitingForPrice ? 'Updating price…'
+          : price != null ? `Hugging Face · ${formatPrice(price)} est. per image` : model?.free_runs_left === 0
           ? '0 free generations left today. Try another model or wait until 00:00 UTC.'
           : model?.free_runs_left != null ? `~${model.free_runs_left} free generations left today (est.)` : ''}</p>
         {error && <p className="error" role="alert">{error}</p>}
@@ -187,7 +197,9 @@ export function App() {
               <button type="button" className="secondary" onClick={() => copyPrompt(result.prompt)}><Copy size={16} /> Copy prompt</button>
               <button type="button" className="secondary" onClick={() => run({
                 prompt: result.prompt, model: result.model, aspect: result.aspect, steps: result.steps, enhance: result.enhance,
-              })}><RotateCcw size={16} /> Regenerate</button>
+              })}><RotateCcw size={16} /> Regenerate
+                {models.some(item => item.id === result.model && item.est_paid_cost_usd != null) && ` (${formatPrice(result.est_cost_usd)} est.)`}
+              </button>
               <button type="button" className="secondary" onClick={() => usePrompt(result.prompt)}><Pencil size={16} /> Use as starting prompt</button>
             </div>
             {result.prompt_used !== result.prompt && <details className="prompt-used">

@@ -7,6 +7,7 @@ export type Model = {
   min_steps: number
   max_steps: number
   is_default: boolean
+  est_paid_cost_usd: number | null
   free_runs_left: number | null
 }
 

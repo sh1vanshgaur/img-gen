@@ -33,6 +33,28 @@ models:
     max_steps: 4
     first_megapixel: 1363.64
     additional_megapixel: 181.82
+hugging_face:
+  z-image-turbo:
+    label: Z-Image Turbo
+    # https://huggingface.co/Tongyi-MAI/Z-Image-Turbo
+    # https://fal.ai/models/fal-ai/z-image/turbo/api
+    model: Tongyi-MAI/Z-Image-Turbo
+    fal_route: fal-ai/z-image/turbo
+    default_steps: 8
+    min_steps: 1
+    max_steps: 8
+    usd_per_megapixel: 0.005
+  qwen-image:
+    label: Qwen-Image
+    # https://huggingface.co/Qwen/Qwen-Image
+    # https://fal.ai/models/fal-ai/qwen-image/api
+    model: Qwen/Qwen-Image
+    fal_route: fal-ai/qwen-image
+    default_steps: 30
+    min_steps: 30
+    max_steps: 30
+    usd_per_megapixel: 0.02
+    round_megapixels_up: true
 gemini:
   # https://aistudio.google.com/docs/pricing#gemini-3.1-flash-lite
   model: gemini-3.1-flash-lite
