@@ -11,6 +11,7 @@ models:
     default_steps: 8
     min_steps: 1
     max_steps: 8
+    supports_seed: false
     native_size: [1024, 1024]
     per_tile: 4.80
     per_step: 9.60

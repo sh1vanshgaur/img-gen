@@ -24,7 +24,7 @@ def contact_sheet(output: Path, mode: str, models: list[dict], rows: list[str]) 
 body{{font:16px system-ui;margin:24px;background:#fafaf9;color:#111}}table{{border-collapse:collapse;width:100%}}
 td,th{{padding:12px;border:1px solid #ddd;text-align:left;vertical-align:top}}img{{width:100%;max-width:360px;height:auto}}
 td{{min-width:150px}}main{{overflow-x:auto}}caption{{text-align:left;margin:12px 0}}
-</style><h1>Img Gen benchmark{mode}</h1><main><table><caption>Same prompt and seed for each model. Prompt enhancement disabled.</caption>
+</style><h1>Img Gen benchmark{mode}</h1><main><table><caption>Same prompt for each model. Same seed where supported. Prompt enhancement disabled.</caption>
 <thead><tr><th>Prompt</th>{columns}</tr></thead><tbody>{''.join(rows)}</tbody></table></main></html>"""
     (output / "index.html").write_text(page, encoding="utf-8")
 
@@ -63,9 +63,10 @@ def main() -> int:
                     prefix = f"{category}-{model['id']}-{args.seed}"
                     print(f"Generating {prefix}", flush=True)
                     try:
-                        response = client.post("/api/generate", json={
-                            "prompt": prompt, "model": model["id"], "aspect": aspect, "seed": args.seed, "enhance": False,
-                        })
+                        payload = {"prompt": prompt, "model": model["id"], "aspect": aspect, "enhance": False}
+                        if model.get("supports_seed", True):
+                            payload["seed"] = args.seed
+                        response = client.post("/api/generate", json=payload)
                         if not response.is_success:
                             detail = response.json().get("detail")
                             raise ValueError(detail if isinstance(detail, str) else f"HTTP {response.status_code}")

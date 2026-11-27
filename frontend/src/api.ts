@@ -6,6 +6,7 @@ export type Model = {
   default_steps: number
   min_steps: number
   max_steps: number
+  supports_seed: boolean
   is_default: boolean
   est_paid_cost_usd: number | null
   free_runs_left: number | null
@@ -20,7 +21,8 @@ export type GenerateInput = {
   enhance: boolean
 }
 
-export type Generation = Required<GenerateInput> & {
+export type Generation = Omit<Required<GenerateInput>, 'seed'> & {
+  seed: number | null
   id: string
   image_url: string
   created_at: string

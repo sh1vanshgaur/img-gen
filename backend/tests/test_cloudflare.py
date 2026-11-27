@@ -18,7 +18,7 @@ def test_fast_request_and_crop():
     def respond(request):
         assert request.url.path.endswith(CONFIG.models["fast"].model)
         assert request.headers["Authorization"] == "Bearer fixture-token"
-        assert json.loads(request.content) == {"prompt": "A blue cup", "seed": 13, "steps": 8}
+        assert json.loads(request.content) == {"prompt": "A blue cup", "steps": 8}
         return httpx.Response(200, json={"success": True, "result": {"image": image_data}})
 
     provider = CloudflareProvider("fixture-account", "fixture-token", CONFIG.models["fast"], httpx.MockTransport(respond))

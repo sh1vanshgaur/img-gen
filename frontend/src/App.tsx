@@ -90,7 +90,7 @@ export function App() {
     if (!canGenerate || !model) return
     await run({
       prompt, aspect, model: model.id, enhance,
-      seed: seed === '' ? undefined : Number(seed),
+      seed: !model.supports_seed || seed === '' ? undefined : Number(seed),
       steps: steps === '' ? undefined : Number(steps),
     })
   }
@@ -175,7 +175,7 @@ export function App() {
           <details className="advanced" ref={advanced}>
             <summary>Advanced</summary>
             <div className="advanced-fields">
-              <label>Seed<input type="number" min="0" max="4294967295" step="1" value={seed} placeholder="Random" onChange={event => setSeed(event.target.value)} /></label>
+              <label>Seed<input type="number" min="0" max="4294967295" step="1" disabled={!model?.supports_seed} value={model?.supports_seed ? seed : ''} placeholder={model?.supports_seed ? 'Random' : 'Unavailable'} onChange={event => setSeed(event.target.value)} /></label>
               <label>Steps<input type="number" min={model?.min_steps ?? 1} max={model?.max_steps ?? 8} step="1" disabled={model?.min_steps === model?.max_steps} value={steps} placeholder={String(model?.default_steps ?? 8)} onChange={event => setSteps(event.target.value)} /></label>
               <label className="checkbox"><input type="checkbox" checked={enhance} onChange={event => setEnhance(event.target.checked)} /> Enhance prompt</label>
             </div>

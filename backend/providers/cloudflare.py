@@ -48,7 +48,9 @@ class CloudflareProvider:
     async def generate(self, prompt: str, size: tuple[int, int], seed: int, steps: int) -> ImageResult:
         started = perf_counter()
         # https://developers.cloudflare.com/workers-ai/models/flux-1-schnell/
-        fields = {"prompt": prompt, "seed": seed}
+        fields: dict[str, str | int] = {"prompt": prompt}
+        if self.spec.supports_seed:
+            fields["seed"] = seed
         if self.spec.request_format == "multipart":
             # FLUX.2 klein is fixed at four steps.
             # https://developers.cloudflare.com/changelog/post/2026-01-15-flux-2-klein-4b-workers-ai/

@@ -27,7 +27,7 @@ Copy `backend/.env.example` to `backend/.env`, set `CLOUDFLARE_ACCOUNT_ID` and a
 | Balanced | FLUX.2 klein 4B | 4 fixed | 95 |
 | Best | FLUX.2 klein 9B | 4 fixed | 7 |
 
-The estimate uses up to 1024 pixels on the long side, conservatively counts 512px tiles, and treats the first megapixel of Best as a fixed charge. Cloudflare's free cap is 10,000 Neurons per account at 00:00 UTC. Local tracking includes requests through this instance. Other account traffic and upstream billing rounding may change the actual balance. Fast uses a center crop for non-square output because its documented request has no dimensions. The app does not upscale it. [Cloudflare pricing](https://developers.cloudflare.com/workers-ai/platform/pricing/) · [Fast model schema](https://developers.cloudflare.com/workers-ai/models/flux-1-schnell/)
+The estimate uses up to 1024 pixels on the long side, conservatively counts 512px tiles, and treats the first megapixel of Best as a fixed charge. Cloudflare's free cap is 10,000 Neurons per account at 00:00 UTC. Local tracking includes requests through this instance. Other account traffic and upstream billing rounding may change the actual balance. Fast uses a center crop for non-square output because its documented request has no dimensions. The app does not upscale it. Fast leaves seed selection to Cloudflare. [Cloudflare pricing](https://developers.cloudflare.com/workers-ai/platform/pricing/) · [Fast model schema](https://developers.cloudflare.com/workers-ai/models/flux-1-schnell/)
 
 Other backend settings are in [backend/.env.example](backend/.env.example).
 
@@ -39,7 +39,7 @@ Start the service with Cloudflare credentials and enough free allowance for 18 i
 .venv/bin/python scripts/model_bench.py
 ```
 
-Open `bench/index.html` to compare six prompts at the same seed across the enabled tiers. The run draws from the server's shared allowance and saves the images to regular history. Run with `--mock` against a key-free server to check the workflow at `bench/mock/index.html`. After choosing a winner, set `IMG_GEN_DEFAULT_MODEL` to `fast`, `balanced`, or `best` and restart the backend.
+Open `bench/index.html` to compare six prompts across the enabled tiers with the same seed where supported. The run draws from the server's shared allowance and saves the images to regular history. Run with `--mock` against a key-free server to check the workflow at `bench/mock/index.html`. After choosing a winner, set `IMG_GEN_DEFAULT_MODEL` to `fast`, `balanced`, or `best` and restart the backend.
 
 ## Model configuration
 

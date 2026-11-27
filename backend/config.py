@@ -31,6 +31,7 @@ class ModelSpec(BaseModel):
     default_steps: int
     min_steps: int
     max_steps: int
+    supports_seed: bool = True
     native_size: tuple[int, int] | None = None
     per_tile: float = 0
     per_step: float = 0

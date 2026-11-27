@@ -40,7 +40,7 @@ class Generation(BaseModel):
     prompt_used: str
     aspect: Aspect
     model: str
-    seed: int
+    seed: int | None
     steps: int
     enhance: bool
     latency_ms: int
@@ -49,9 +49,10 @@ class Generation(BaseModel):
 
 
 def public_result(row: GenerationRow) -> Generation:
+    spec = config.CONFIG.models.get(row.model)
     return Generation(
         id=UUID(row.id), image_url=f"/api/images/{row.id}", prompt=row.prompt,
-        prompt_used=row.prompt_used, aspect=row.aspect, model=row.model, seed=row.seed,
+        prompt_used=row.prompt_used, aspect=row.aspect, model=row.model, seed=None if spec and not spec.supports_seed else row.seed,
         steps=row.steps, enhance=row.enhance, latency_ms=row.latency_ms,
         est_cost_usd=row.est_cost_usd, created_at=row.created_at.replace(tzinfo=timezone.utc),
     )
@@ -90,7 +91,7 @@ async def models(aspect: Aspect = "1:1", steps: Annotated[int | None, Query(ge=1
     return [
         {
             "id": id, "label": spec.label, "default_steps": spec.default_steps, "min_steps": spec.min_steps,
-            "max_steps": spec.max_steps, "is_default": id == config.DEFAULT_MODEL,
+            "max_steps": spec.max_steps, "supports_seed": spec.supports_seed, "is_default": id == config.DEFAULT_MODEL,
             "est_paid_cost_usd": (
                 estimate_hf_cost(spec, ASPECTS[aspect]) if isinstance(spec, config.HuggingFaceModelSpec) else None
             ),
