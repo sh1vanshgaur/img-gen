@@ -15,6 +15,8 @@ ACCOUNT_ID = os.getenv("CLOUDFLARE_ACCOUNT_ID", "").strip()
 API_TOKEN = os.getenv("CLOUDFLARE_API_TOKEN", "").strip()
 GEMINI_KEY = os.getenv("GEMINI_API_KEY", "").strip()
 DEFAULT_MODEL = os.getenv("IMG_GEN_DEFAULT_MODEL", "").strip()
+GENERATIONS_PER_HOUR = max(1, int(os.getenv("IMG_GEN_GENERATIONS_PER_HOUR", "30")))
+SERVE_FRONTEND = os.getenv("IMG_GEN_SERVE_FRONTEND", "").lower() == "true"
 
 ASPECTS = {"1:1": (1024, 1024), "3:2": (1024, 688), "2:3": (688, 1024), "16:9": (1024, 576)}
 Aspect = Literal["1:1", "3:2", "2:3", "16:9"]

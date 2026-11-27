@@ -1,4 +1,6 @@
 PYTHON := .venv/bin/python
+API_PORT ?= 8000
+FRONTEND_PORT ?= 5173
 
 .PHONY: setup dev backend frontend test
 setup:
@@ -10,10 +12,10 @@ dev:
 	$(MAKE) -j2 --output-sync=none backend frontend
 
 backend:
-	$(PYTHON) -m uvicorn backend.main:app --reload --port 8000
+	$(PYTHON) -m uvicorn backend.main:app --reload --port $(API_PORT)
 
 frontend:
-	npm --prefix frontend run dev
+	IMG_GEN_API_PORT=$(API_PORT) npm --prefix frontend run dev -- --port $(FRONTEND_PORT)
 
 test:
 	$(PYTHON) -m pytest

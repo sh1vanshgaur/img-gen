@@ -31,5 +31,5 @@ class GeminiEnhancer:
                     parts = candidate["content"]["parts"]
                     text = "".join(part.get("text", "") for part in parts if not part.get("thought")).strip()
                     return text if 0 < len(text) <= 2048 else prompt
-        except (TimeoutError, httpx.HTTPError, ValueError, KeyError, IndexError, TypeError):
+        except (TimeoutError, httpx.HTTPError, ValueError, KeyError, IndexError, TypeError, AttributeError):
             return prompt

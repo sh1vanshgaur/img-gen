@@ -4,7 +4,7 @@ from secrets import randbelow
 from typing import Annotated
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, HTTPException, Query, Response
+from fastapi import APIRouter, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field, StringConstraints
 from sqlalchemy import delete, select
 
@@ -15,6 +15,7 @@ from .providers.cloudflare import CloudflareProvider, ProviderError, estimate_ne
 from .providers.gemini import GeminiEnhancer
 from .providers.mock import MockProvider, NoOpEnhancer
 from .quota import Quota, estimate_runs
+from .rate_limit import admit
 from .storage import GenerationRow, make_storage, utc_now
 
 router = APIRouter(prefix="/api")
@@ -99,7 +100,7 @@ async def models(aspect: Aspect = "1:1", steps: Annotated[int | None, Query(ge=1
 
 
 @router.post("/generate")
-async def generate(data: GenerateRequest) -> Generation:
+async def generate(data: GenerateRequest, request: Request) -> Generation:
     spec = config.available_models().get(data.model)
     if not spec:
         raise HTTPException(422, "Choose an available model.")
@@ -117,7 +118,15 @@ async def generate(data: GenerateRequest) -> Generation:
         enhancer = GeminiEnhancer(config.GEMINI_KEY, config.CONFIG.gemini.model)
 
     size = ASPECTS[data.aspect]
-    day = utc_now().date()
+    now = utc_now().replace(tzinfo=timezone.utc)
+    client = request.client.host if request.client else "unknown"
+    retry_after = admit(sessions, client, int(now.timestamp()), config.GENERATIONS_PER_HOUR)
+    if retry_after:
+        raise HTTPException(
+            429, "Too many generations from this connection. Try again later.",
+            headers={"Retry-After": str(retry_after)},
+        )
+    day = now.date()
     neurons = estimate_neurons(spec, size, steps)
     usage = quota()
     if neurons and not usage.reserve(day, neurons):
@@ -136,7 +145,10 @@ async def generate(data: GenerateRequest) -> Generation:
         if neurons:
             usage.release(day, neurons)
         raise HTTPException(502, "Generation failed. Try again.") from None
-    return save_image(data, prompt_used, seed, steps, result)
+    try:
+        return save_image(data, prompt_used, seed, steps, result)
+    except OSError:
+        raise HTTPException(500, "The image could not be saved. Try again.") from None
 
 
 @router.get("/images/{id}")
@@ -151,7 +163,6 @@ async def image(id: UUID):
             raise HTTPException(404, "Image not found.") from None
         return Response(image_bytes, media_type=row.mime, headers={
             "Content-Disposition": f'inline; filename="{row.image_name}"',
-            "X-Content-Type-Options": "nosniff",
             "Cache-Control": "no-store",
         })
 

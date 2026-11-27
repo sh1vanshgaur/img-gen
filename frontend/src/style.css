@@ -114,3 +114,11 @@ select, .advanced-fields input[type='number'] { background: var(--surface); bord
 .danger { color: var(--error); }
 .history-more { margin-top: 12px; }
 .text-button { text-decoration: underline; margin-left: 4px; }
+.workspace:not(.has-result) {
+  min-height: calc(100svh - 68px);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding-block: 54px 92px;
+}
+.composer { width: 100%; }

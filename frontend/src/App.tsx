@@ -1,4 +1,4 @@
-import { Copy, Download, History as HistoryIcon, Image, Moon, Pencil, RotateCcw, Sun } from 'lucide-react'
+import { Copy, Download, History as HistoryIcon, Moon, Pencil, RotateCcw, Sun } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { api, generate, type GenerateInput, type Generation, type Model } from './api'
 import { APP_NAME, ASPECTS, MAX_PROMPT, type Aspect } from './config'
@@ -23,6 +23,7 @@ export function App() {
   const [pendingAspect, setPendingAspect] = useState<Aspect>('1:1')
   const [error, setError] = useState('')
   const textarea = useRef<HTMLTextAreaElement>(null)
+  const advanced = useRef<HTMLDetailsElement>(null)
   const resultRegion = useRef<HTMLElement>(null)
   const dark = theme ? theme === 'dark' : systemDark
   const model = models.find(item => item.id === modelId)
@@ -118,7 +119,7 @@ export function App() {
   return <>
     <header className="site-header">
       <div className="site-row">
-        <a className="brand" href="/"><Image size={19} aria-hidden="true" />{APP_NAME}</a>
+        <a className="brand" href="/">{APP_NAME}</a>
         <div className="header-actions">
           <button type="button" className="secondary history-trigger" aria-haspopup="dialog" disabled={pending} onClick={() => setHistoryOpen(true)}>
             <HistoryIcon size={17} /> History
@@ -132,7 +133,9 @@ export function App() {
     <main className={`workspace${result || pending ? ' has-result' : ''}`}>
       <section className="composer" aria-labelledby="title">
         <h1 id="title">Generate an image</h1>
-        <form className="prompt-bar" onSubmit={submit}>
+        <form className="prompt-bar" onSubmit={submit} onInvalidCapture={event => {
+          if (advanced.current?.contains(event.target as Node)) advanced.current.open = true
+        }}>
           <img className="pixel-cat" src={pixelCat} alt="" width="57" height="48" />
           <label className="sr-only" htmlFor="prompt">Image prompt</label>
           <textarea ref={textarea} id="prompt" maxLength={MAX_PROMPT} rows={3} value={prompt}
@@ -160,7 +163,7 @@ export function App() {
             </fieldset>
             <button type="submit" className="primary" disabled={pending || !model || model.free_runs_left === 0 || !prompt.trim()}>{pending ? 'Generating…' : 'Generate'}</button>
           </div>
-          <details className="advanced">
+          <details className="advanced" ref={advanced}>
             <summary>Advanced</summary>
             <div className="advanced-fields">
               <label>Seed<input type="number" min="0" max="4294967295" step="1" value={seed} placeholder="Random" onChange={event => setSeed(event.target.value)} /></label>

@@ -43,3 +43,10 @@ class DailyUsage(Base):
     day: Mapped[str] = mapped_column(primary_key=True)
     neurons: Mapped[float]
     exhausted: Mapped[bool] = mapped_column(default=False)
+
+
+class RateLimitRow(Base):
+    __tablename__ = "generation_rate_limits"
+    client: Mapped[str] = mapped_column(primary_key=True)
+    hour: Mapped[int] = mapped_column(index=True)
+    attempts: Mapped[int]

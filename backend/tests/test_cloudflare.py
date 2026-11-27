@@ -44,3 +44,26 @@ def test_flux_two_multipart_and_fixed_steps():
     result = asyncio.run(provider.generate("A blue cup", ASPECTS["16:9"], 5, 4))
     assert result.output == stream.getvalue()
     assert result.neurons == 1363.64
+
+
+def test_cloudflare_retries_capacity_and_stops_on_quota(monkeypatch):
+    import pytest
+
+    from backend.providers import cloudflare
+
+    statuses = iter([(503, None), (429, 3040), (429, 3036)])
+    backoffs = []
+
+    def respond(_):
+        status, code = next(statuses)
+        return httpx.Response(status, json={"errors": [{"code": code}]})
+
+    async def record_delay(delay):
+        backoffs.append(delay)
+
+    monkeypatch.setattr(cloudflare.asyncio, "sleep", record_delay)
+    provider = CloudflareProvider("fixture-account", "fixture-token", CONFIG.models["fast"], httpx.MockTransport(respond))
+    with pytest.raises(cloudflare.ProviderError) as error:
+        asyncio.run(provider.generate("Test", ASPECTS["1:1"], 1, 8))
+    assert error.value.quota
+    assert backoffs == [1, 2]
