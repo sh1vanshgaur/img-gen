@@ -34,6 +34,7 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
     const body = await response.json().catch(() => null)
     throw new Error(typeof body?.detail === 'string' ? body.detail : 'The request failed. Try again.')
   }
+  if (response.status === 204) return undefined as T
   return response.json()
 }
 
@@ -43,4 +44,17 @@ export function generate(input: GenerateInput) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
   })
+}
+
+export type HistoryPage = {
+  items: Generation[]
+  has_more: boolean
+}
+
+export function getHistory(page: number, signal: AbortSignal) {
+  return api<HistoryPage>(`/history?page=${page}`, { signal })
+}
+
+export function deleteGeneration(id: string) {
+  return api<void>(`/history/${id}`, { method: 'DELETE' })
 }

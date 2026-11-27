@@ -23,5 +23,9 @@ def test_mock_generation_history_and_image(tmp_path, monkeypatch):
             assert image.headers["content-type"] == "image/png"
             assert image.content.startswith(b"\x89PNG\r\n\x1a\n")
             assert (await client.get("/api/history")).json() == {"items": [result], "has_more": False}
+            assert (await client.delete(f"/api/history/{result['id']}")).status_code == 204
+            assert not list((tmp_path / "images").iterdir())
+            assert (await client.get(result["image_url"])).status_code == 404
+            assert (await client.get("/api/history")).json() == {"items": [], "has_more": False}
 
     asyncio.run(run())

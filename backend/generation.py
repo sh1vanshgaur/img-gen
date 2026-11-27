@@ -1,11 +1,12 @@
 from datetime import datetime, timezone
+from pathlib import Path
 from secrets import randbelow
 from typing import Annotated
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, HTTPException, Query, Response
 from pydantic import BaseModel, Field, StringConstraints
-from sqlalchemy import select
+from sqlalchemy import delete, select
 
 from . import config
 from .config import ASPECTS, DATA_DIR, MAX_SEED, Aspect
@@ -151,6 +152,7 @@ async def image(id: UUID):
         return Response(image_bytes, media_type=row.mime, headers={
             "Content-Disposition": f'inline; filename="{row.image_name}"',
             "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "no-store",
         })
 
 
@@ -160,3 +162,29 @@ async def history(page: Annotated[int, Query(ge=1, le=10000)] = 1, limit: Annota
         rows = session.scalars(select(GenerationRow).order_by(GenerationRow.created_at.desc(), GenerationRow.id.desc())
                                .offset((page - 1) * limit).limit(limit + 1)).all()
         return {"items": [public_result(row) for row in rows[:limit]], "has_more": len(rows) > limit}
+
+
+@router.delete("/history/{id}", status_code=204)
+async def delete_history(id: UUID) -> Response:
+    moved: tuple[Path, Path] | None = None
+    try:
+        with sessions.begin() as session:
+            name = session.scalar(
+                delete(GenerationRow).where(GenerationRow.id == str(id)).returning(GenerationRow.image_name)
+            )
+            if name is None:
+                raise HTTPException(404, "Image not found.")
+            file = DATA_DIR / "images" / name
+            tomb = file.with_suffix(".deleted")
+            try:
+                file.rename(tomb)
+                moved = (file, tomb)
+            except FileNotFoundError:
+                pass
+    except Exception:
+        if moved:
+            moved[1].rename(moved[0])
+        raise
+    if moved:
+        moved[1].unlink(missing_ok=True)
+    return Response(status_code=204)

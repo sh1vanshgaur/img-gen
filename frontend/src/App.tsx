@@ -1,7 +1,8 @@
-import { Copy, Download, Image, Moon, Pencil, RotateCcw, Sun } from 'lucide-react'
+import { Copy, Download, History as HistoryIcon, Image, Moon, Pencil, RotateCcw, Sun } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { api, generate, type GenerateInput, type Generation, type Model } from './api'
 import { APP_NAME, ASPECTS, MAX_PROMPT, type Aspect } from './config'
+import { History } from './History'
 import pixelCat from './assets/pixel-cat.svg'
 
 export function App() {
@@ -15,12 +16,14 @@ export function App() {
   const [seed, setSeed] = useState('')
   const [steps, setSteps] = useState('')
   const [enhance, setEnhance] = useState(true)
+  const [historyOpen, setHistoryOpen] = useState(false)
   const [result, setResult] = useState<Generation>()
   const [pending, setPending] = useState(false)
   const [actionStatus, setActionStatus] = useState('')
   const [pendingAspect, setPendingAspect] = useState<Aspect>('1:1')
   const [error, setError] = useState('')
   const textarea = useRef<HTMLTextAreaElement>(null)
+  const resultRegion = useRef<HTMLElement>(null)
   const dark = theme ? theme === 'dark' : systemDark
   const model = models.find(item => item.id === modelId)
 
@@ -59,6 +62,18 @@ export function App() {
       field.style.height = `${field.scrollHeight}px`
     }
   }, [prompt])
+
+  useEffect(() => {
+    function shortcut(event: KeyboardEvent) {
+      if (event.key !== '/' || event.altKey || event.ctrlKey || event.metaKey || historyOpen) return
+      if (event.target instanceof HTMLElement &&
+          (event.target.matches('input, textarea, select') || event.target.isContentEditable)) return
+      event.preventDefault()
+      textarea.current?.focus()
+    }
+    document.addEventListener('keydown', shortcut)
+    return () => document.removeEventListener('keydown', shortcut)
+  }, [historyOpen])
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -104,9 +119,14 @@ export function App() {
     <header className="site-header">
       <div className="site-row">
         <a className="brand" href="/"><Image size={19} aria-hidden="true" />{APP_NAME}</a>
-        <button type="button" className="icon-button" aria-label={dark ? 'Use light theme' : 'Use dark theme'} onClick={() => setTheme(dark ? 'light' : 'dark')}>
-          {dark ? <Sun size={19} /> : <Moon size={19} />}
-        </button>
+        <div className="header-actions">
+          <button type="button" className="secondary history-trigger" aria-haspopup="dialog" disabled={pending} onClick={() => setHistoryOpen(true)}>
+            <HistoryIcon size={17} /> History
+          </button>
+          <button type="button" className="icon-button" aria-label={dark ? 'Use light theme' : 'Use dark theme'} onClick={() => setTheme(dark ? 'light' : 'dark')}>
+            {dark ? <Sun size={19} /> : <Moon size={19} />}
+          </button>
+        </div>
       </div>
     </header>
     <main className={`workspace${result || pending ? ' has-result' : ''}`}>
@@ -154,7 +174,7 @@ export function App() {
           : model?.free_runs_left != null ? `~${model.free_runs_left} free generations left today (est.)` : ''}</p>
         {error && <p className="error" role="alert">{error}</p>}
       </section>
-      <section className="result" aria-label="Generated image" aria-busy={pending}>
+      <section className="result" ref={resultRegion} tabIndex={-1} aria-label="Generated image" aria-busy={pending}>
         <p className="sr-only" role="status">{pending ? 'Generating image' : result ? 'Image ready' : ''}</p>
         {pending ? <div className="skeleton" aria-hidden="true" style={{ aspectRatio: pendingAspect.replace(':', ' / ') }} />
           : result && <>
@@ -174,5 +194,13 @@ export function App() {
           </>}
       </section>
     </main>
+    <History open={historyOpen} onClose={() => setHistoryOpen(false)} onSelect={image => {
+      setResult(image)
+      setActionStatus('')
+      setHistoryOpen(false)
+      requestAnimationFrame(() => resultRegion.current?.focus())
+    }} onDelete={id => {
+      setResult(current => current?.id === id ? undefined : current)
+    }} />
   </>
 }

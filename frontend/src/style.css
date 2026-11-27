@@ -90,3 +90,27 @@ select, .advanced-fields input[type='number'] { background: var(--surface); bord
 .secondary:hover { background: var(--subtle); }
 .prompt-used { margin-top: 12px; width: min(100%, 720px); color: var(--muted); font-size: .875rem; overflow-wrap: anywhere; }
 .prompt-used p { margin-top: 8px; }
+.header-actions { display: flex; gap: 8px; align-items: center; }
+.history-trigger { min-height: 40px; background: transparent; }
+.history-drawer {
+  position: fixed; inset: 0 0 0 auto; margin: 0; width: min(100%, 520px);
+  height: 100%; max-width: none; max-height: none; border-left: 1px solid var(--line);
+  background: var(--surface); color: var(--text); overscroll-behavior: contain;
+}
+.history-drawer[open] { animation: appear .18s ease-out; }
+.history-drawer::backdrop { background: #11111955; }
+.history-content { padding: clamp(18px, 4vw, 28px); }
+.history-heading { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+.history-heading h2 { font-size: 1.35rem; font-weight: 600; }
+.history-empty { color: var(--muted); font-size: .9rem; }
+.history-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 0; }
+.history-grid li { position: relative; background: var(--subtle); border: 1px solid var(--line); border-radius: 12px; min-width: 0; }
+.history-image { display: grid; width: 100%; text-align: left; min-width: 0; border-radius: inherit; }
+.history-image img { height: auto; width: 100%; aspect-ratio: 1.22; object-fit: cover; border-radius: 11px 11px 0 0; }
+.history-image span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 9px 10px; font-size: .84rem; }
+.delete-image { position: absolute; background: var(--surface); inset: 7px 7px auto auto; width: 34px; height: 34px; border-radius: 9px; }
+.delete-actions { display: flex; flex-wrap: wrap; gap: 5px; padding: 0 7px 7px; }
+.delete-actions .secondary { padding-inline: 7px; }
+.danger { color: var(--error); }
+.history-more { margin-top: 12px; }
+.text-button { text-decoration: underline; margin-left: 4px; }
