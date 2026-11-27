@@ -49,3 +49,54 @@ button:not(:disabled) { cursor: pointer; }
   .hero { grid-template-columns: 1fr; }
   .hero img { justify-self: center; width: min(75%, 270px); margin-top: -15px; }
 }
+.arena { display: grid; grid-template-columns: minmax(0, 1.58fr) minmax(0, 1fr); gap: 20px; }
+.panel { background: var(--card); border: 1px solid var(--line); border-radius: 22px; box-shadow: 0 4px 0 var(--shadow); }
+.bake-form, .lineup { padding: clamp(16px, 3vw, 24px); }
+.panel-title { display: flex; align-items: center; gap: 11px; margin-bottom: 18px; }
+h2, h3 { font: 550 1.5rem/1.15 var(--font-display); }
+h3 { font-size: 1.2rem; }
+.panel-title p { color: var(--muted); font-size: .83rem; margin-top: 3px; }
+.section-icon { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: var(--pink); color: #492e21; flex-shrink: 0; }
+.section-icon.mint { background: var(--mint); }
+label { display: block; font-size: .82rem; font-weight: 700; }
+textarea, select { border: 1px solid var(--line); border-radius: 12px; background: var(--paper); color: var(--ink); }
+textarea { display: block; width: 100%; min-height: 97px; resize: vertical; padding: 12px; margin-top: 6px; font-size: .93rem; }
+textarea::placeholder { color: var(--muted); }
+select { display: block; padding: 7px 11px; margin-top: 5px; }
+.ideas { display: flex; gap: 6px; flex-wrap: wrap; margin: 9px 0 17px; }
+.ideas button { font-size: .72rem; background: var(--paper); border: 1px solid var(--line); border-radius: 99px; padding: 5px 9px; }
+.form-end { display: flex; flex-wrap: wrap; gap: 14px; align-items: end; justify-content: space-between; }
+.primary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; background: var(--pink); border: 1px solid #a75567; color: #401e24; border-radius: 12px; padding: 11px 15px; font-weight: 800; font-size: .88rem; box-shadow: 0 2px 0 #8c344b55; }
+button:disabled { opacity: .55; }
+.baker-options { display: grid; gap: 9px; }
+.baker-options button { display: flex; width: 100%; align-items: center; gap: 10px; border-radius: 14px; border: 1px solid var(--line); text-align: start; background: var(--paper); padding: 8px; }
+.baker-options button[aria-pressed='true'] { border-color: #b16677; }
+.baker-options small { display: block; font-size: .72rem; color: var(--muted); overflow-wrap: anywhere; }
+.check { display: grid; place-items: center; margin-left: auto; margin-right: 4px; min-width: 22px; height: 22px; border: 1px solid var(--line); border-radius: 7px; }
+[aria-pressed='true'] > .check { background: var(--mint); color: #263b2c; }
+.mascot { flex-shrink: 0; }
+.mascot[data-color='mint'] { --mascot: var(--mint); }
+.mascot[data-color='blue'] { --mascot: var(--blue); }
+.mascot[data-color='butter'] { --mascot: var(--butter); }
+.mascot-eyes { transform-origin: 50% 50%; animation: blink 5s infinite; }
+@keyframes blink { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(.05); } }
+.results { margin-block: 28px 40px; }
+.results h2 { margin-bottom: 14px; }
+.result-grid { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 16px; }
+.result-card { padding: 13px; }
+.result-title { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; }
+.bake-image { width: 100%; background: var(--paper); border-radius: 12px; aspect-ratio: 1.22; object-fit: contain; }
+.action { display: inline-flex; gap: 6px; align-items: center; font-size: .82rem; color: var(--ink); margin: 10px 8px 4px 0; text-decoration: underline; }
+.skeleton, .empty { display: grid; place-items: center; color: var(--muted); }
+.skeleton { aspect-ratio: 1.22; margin-top: 10px; border-radius: 12px; background: linear-gradient(105deg, var(--paper) 30%, var(--line) 50%, var(--paper) 70%); background-size: 250% 100%; animation: shimmer 1.5s infinite; }
+@keyframes shimmer { to { background-position: -165% 0; } }
+.empty { gap: 7px; padding: 24px 15px; border: 1px dashed var(--line); border-radius: 17px; font-size: .85rem; }
+.notice { border: 1px solid var(--line); background: var(--paper); color: var(--muted); border-radius: 12px; padding: 12px; margin: 10px 0; font-size: .88rem; }
+@media (max-width: 760px) {
+  .arena { grid-template-columns: 1fr; }
+  .result-grid { grid-auto-columns: minmax(240px, 84%); overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 8px; }
+  .result-card { scroll-snap-align: start; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton, .mascot-eyes { animation: none; }
+}

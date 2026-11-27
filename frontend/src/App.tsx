@@ -1,3 +1,4 @@
+import { Arena } from './Arena'
 import { ChefHat, Moon, Sun } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
@@ -27,6 +28,7 @@ export function App() {
         </div>
         <img src="/oven.webp" alt="" width="660" height="440" />
       </section>
+      <Arena />
     </main>
   </>
 }

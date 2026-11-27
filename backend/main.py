@@ -24,3 +24,8 @@ app.add_middleware(
 @app.get("/api/health")
 async def health() -> dict[str, str]:
     return {"status": "ok"}
+
+
+from .arena import router
+
+app.include_router(router)
