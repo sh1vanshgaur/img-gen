@@ -36,3 +36,10 @@ def make_storage(directory: Path):
     engine = create_engine(URL.create("sqlite+pysqlite", database=str(directory / "img-gen.db")))
     Base.metadata.create_all(engine)
     return sessionmaker(engine, expire_on_commit=False)
+
+
+class DailyUsage(Base):
+    __tablename__ = "daily_usage"
+    day: Mapped[str] = mapped_column(primary_key=True)
+    neurons: Mapped[float]
+    exhausted: Mapped[bool] = mapped_column(default=False)

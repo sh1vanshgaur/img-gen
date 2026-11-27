@@ -9,9 +9,11 @@ from sqlalchemy import select
 
 from . import config
 from .config import ASPECTS, DATA_DIR, MAX_SEED, Aspect
-from .providers import ImageResult
-from .providers.cloudflare import CloudflareProvider, ProviderError
-from .providers.mock import MockProvider
+from .providers import ImageResult, PromptEnhancer
+from .providers.cloudflare import CloudflareProvider, ProviderError, estimate_neurons
+from .providers.gemini import GeminiEnhancer
+from .providers.mock import MockProvider, NoOpEnhancer
+from .quota import Quota, estimate_runs
 from .storage import GenerationRow, make_storage, utc_now
 
 router = APIRouter(prefix="/api")
@@ -75,11 +77,22 @@ def save_image(data: GenerateRequest, prompt_used: str, seed: int, steps: int, r
     return public_result(row)
 
 
+def quota() -> Quota:
+    return Quota(sessions, config.CONFIG.cloudflare.daily_neurons)
+
+
 @router.get("/models")
-async def models():
+async def models(aspect: Aspect = "1:1", steps: Annotated[int | None, Query(ge=1, le=1000)] = None):
+    remaining = quota().remaining(utc_now().date())
     return [
-        {"id": id, "label": spec.label, "default_steps": spec.default_steps, "min_steps": spec.min_steps,
-         "max_steps": spec.max_steps, "free_runs_left": None}
+        {
+            "id": id, "label": spec.label, "default_steps": spec.default_steps, "min_steps": spec.min_steps,
+            "max_steps": spec.max_steps, "is_default": id == config.DEFAULT_MODEL,
+            "free_runs_left": estimate_runs(remaining, estimate_neurons(
+                spec, ASPECTS[aspect], steps if steps is not None and spec.min_steps <= steps <= spec.max_steps
+                else spec.default_steps,
+            )),
+        }
         for id, spec in config.available_models().items()
     ]
 
@@ -92,15 +105,37 @@ async def generate(data: GenerateRequest) -> Generation:
     seed = data.seed if data.seed is not None else randbelow(MAX_SEED + 1)
     steps = data.steps if data.steps is not None else spec.default_steps
     if not spec.min_steps <= steps <= spec.max_steps:
+        if spec.min_steps == spec.max_steps:
+            raise HTTPException(422, f"{spec.label} uses a fixed {spec.default_steps} steps.")
         raise HTTPException(422, f"{spec.label} accepts {spec.min_steps}–{spec.max_steps} steps.")
-    provider = MockProvider() if spec.request_format == "mock" else CloudflareProvider(config.ACCOUNT_ID, config.API_TOKEN, spec)
+
+    is_mock = spec.request_format == "mock"
+    provider = MockProvider() if is_mock else CloudflareProvider(config.ACCOUNT_ID, config.API_TOKEN, spec)
+    enhancer: PromptEnhancer = NoOpEnhancer()
+    if not is_mock and data.enhance and config.GEMINI_KEY:
+        enhancer = GeminiEnhancer(config.GEMINI_KEY, config.CONFIG.gemini.model)
+
+    size = ASPECTS[data.aspect]
+    day = utc_now().date()
+    neurons = estimate_neurons(spec, size, steps)
+    usage = quota()
+    if neurons and not usage.reserve(day, neurons):
+        raise HTTPException(429, "Today's free allowance cannot cover this model. Try a cheaper tier or wait until 00:00 UTC.")
+
     try:
-        result = await provider.generate(data.prompt, ASPECTS[data.aspect], seed, steps)
+        prompt_used = await enhancer.enhance(data.prompt)
+        result = await provider.generate(prompt_used, size, seed, steps)
     except ProviderError as error:
+        if neurons and error.quota:
+            usage.mark_exhausted(day)
+        elif neurons:
+            usage.release(day, neurons)
         raise HTTPException(error.status, str(error)) from None
     except Exception:
+        if neurons:
+            usage.release(day, neurons)
         raise HTTPException(502, "Generation failed. Try again.") from None
-    return save_image(data, data.prompt, seed, steps, result)
+    return save_image(data, prompt_used, seed, steps, result)
 
 
 @router.get("/images/{id}")

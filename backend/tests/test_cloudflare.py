@@ -25,3 +25,22 @@ def test_fast_request_and_crop():
     result = asyncio.run(provider.generate("A blue cup", ASPECTS["16:9"], 13, 8))
     assert Image.open(BytesIO(result.output)).size == (512, 288)
     assert result.mime == "image/jpeg"
+
+
+def test_flux_two_multipart_and_fixed_steps():
+    stream = BytesIO()
+    Image.new("RGB", (1024, 576)).save(stream, "JPEG")
+
+    def respond(request):
+        assert request.headers["content-type"].startswith("multipart/form-data;")
+        body = request.read()
+        assert b'name="width"\r\n\r\n1024' in body
+        assert b'name="height"\r\n\r\n576' in body
+        assert b'name="seed"\r\n\r\n5' in body
+        assert b'name="steps"' not in body
+        return httpx.Response(200, content=stream.getvalue(), headers={"content-type": "image/jpeg"})
+
+    provider = CloudflareProvider("fixture-account", "fixture-token", CONFIG.models["best"], httpx.MockTransport(respond))
+    result = asyncio.run(provider.generate("A blue cup", ASPECTS["16:9"], 5, 4))
+    assert result.output == stream.getvalue()
+    assert result.neurons == 1363.64

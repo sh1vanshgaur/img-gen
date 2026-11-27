@@ -20,6 +20,9 @@ class ProviderError(Exception):
 
 def estimate_neurons(model: ModelSpec, size: tuple[int, int], steps: int) -> float:
     width, height = model.native_size or size
+    if model.first_megapixel:
+        additional = ceil(max(0, width * height / 1024**2 - 1))
+        return model.first_megapixel + additional * model.additional_megapixel
     tiles = ceil(width / 512) * ceil(height / 512)
     return tiles * model.per_tile + steps * model.per_step
 
@@ -52,7 +55,16 @@ class CloudflareProvider:
     async def generate(self, prompt: str, size: tuple[int, int], seed: int, steps: int) -> ImageResult:
         started = perf_counter()
         # https://developers.cloudflare.com/workers-ai/models/flux-1-schnell/
-        body = {"json": {"prompt": prompt, "seed": seed, "steps": steps}}
+        fields = {"prompt": prompt, "seed": seed}
+        if self.spec.request_format == "multipart":
+            # FLUX.2 klein is fixed at four steps.
+            # https://developers.cloudflare.com/changelog/post/2026-01-15-flux-2-klein-4b-workers-ai/
+            # https://developers.cloudflare.com/changelog/post/2026-01-28-flux-2-klein-9b-workers-ai/
+            width, height = size
+            fields.update(width=width, height=height)
+            body = {"files": {name: (None, str(value)) for name, value in fields.items()}}
+        else:
+            body = {"json": {**fields, "steps": steps}}
         try:
             async with asyncio.timeout(60):
                 async with httpx.AsyncClient(timeout=22, transport=self.transport) as client:
@@ -75,11 +87,12 @@ class CloudflareProvider:
                 return response
             if response.status_code == 429:
                 try:
-                    errors = response.json().get("errors", [])
+                    payload = response.json()
+                    errors = payload.get("errors", []) if isinstance(payload, dict) else []
                 except ValueError:
                     errors = []
                 # https://developers.cloudflare.com/workers-ai/platform/errors/
-                if any(error.get("code") == 3036 for error in errors):
+                if any(isinstance(error, dict) and error.get("code") == 3036 for error in (errors or [])):
                     raise ProviderError("The Cloudflare free allowance is used up today. Try again after 00:00 UTC.", 429, quota=True)
             elif response.status_code < 500:
                 raise ProviderError("Cloudflare rejected this generation. Check the account and API token.")

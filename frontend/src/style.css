@@ -88,3 +88,5 @@ select, .advanced-fields input[type='number'] { background: var(--surface); bord
 .result-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-top: 14px; }
 .secondary { display: inline-flex; align-items: center; gap: 6px; background: var(--surface); border: 1px solid var(--line); border-radius: 9px; min-height: 38px; padding: 6px 10px; font-size: .84rem; text-decoration: none; }
 .secondary:hover { background: var(--subtle); }
+.prompt-used { margin-top: 12px; width: min(100%, 720px); color: var(--muted); font-size: .875rem; overflow-wrap: anywhere; }
+.prompt-used p { margin-top: 8px; }

@@ -13,8 +13,10 @@ load_dotenv(BACKEND_DIR / ".env")
 DATA_DIR = ROOT_DIR / os.getenv("IMG_GEN_DATA_DIR", "data/img-gen")
 ACCOUNT_ID = os.getenv("CLOUDFLARE_ACCOUNT_ID", "").strip()
 API_TOKEN = os.getenv("CLOUDFLARE_API_TOKEN", "").strip()
+GEMINI_KEY = os.getenv("GEMINI_API_KEY", "").strip()
+DEFAULT_MODEL = os.getenv("IMG_GEN_DEFAULT_MODEL", "").strip()
 
-ASPECTS = {"1:1": (1024, 1024), "3:2": (1024, 684), "2:3": (684, 1024), "16:9": (1024, 576)}
+ASPECTS = {"1:1": (1024, 1024), "3:2": (1024, 688), "2:3": (688, 1024), "16:9": (1024, 576)}
 Aspect = Literal["1:1", "3:2", "2:3", "16:9"]
 MAX_SEED = 2**32 - 1
 
@@ -29,6 +31,8 @@ class ModelSpec(BaseModel):
     native_size: tuple[int, int] | None = None
     per_tile: float = 0
     per_step: float = 0
+    first_megapixel: float = 0
+    additional_megapixel: float = 0
 
 
 class CloudflareSpec(BaseModel):
@@ -36,9 +40,14 @@ class CloudflareSpec(BaseModel):
     usd_per_neuron: float
 
 
+class GeminiSpec(BaseModel):
+    model: str
+
+
 class Config(BaseModel):
     cloudflare: CloudflareSpec
     models: dict[str, ModelSpec]
+    gemini: GeminiSpec
 
 
 CONFIG = Config.model_validate(yaml.safe_load((BACKEND_DIR / "providers.yaml").read_text()))

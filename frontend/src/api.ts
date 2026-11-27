@@ -6,6 +6,7 @@ export type Model = {
   default_steps: number
   min_steps: number
   max_steps: number
+  is_default: boolean
   free_runs_left: number | null
 }
 

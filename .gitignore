@@ -6,3 +6,5 @@ node_modules/
 dist/
 data/
 *:Zone.Identifier
+
+bench/

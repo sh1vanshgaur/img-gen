@@ -7,6 +7,7 @@ import pixelCat from './assets/pixel-cat.svg'
 export function App() {
   const [theme, setTheme] = useState(() => localStorage.getItem('img-gen-theme'))
   const [systemDark, setSystemDark] = useState(() => matchMedia('(prefers-color-scheme: dark)').matches)
+  const [modelRefresh, setModelRefresh] = useState(0)
   const [models, setModels] = useState<Model[]>([])
   const [modelId, setModelId] = useState('')
   const [prompt, setPrompt] = useState('')
@@ -38,14 +39,18 @@ export function App() {
 
   useEffect(() => {
     const controller = new AbortController()
-    api<Model[]>('/models', { signal: controller.signal }).then(list => {
+    const params = new URLSearchParams({ aspect })
+    if (steps && /^\d+$/.test(steps) && Number(steps) >= 1 && Number(steps) <= 1000) params.set('steps', steps)
+    api<Model[]>(`/models?${params}`, { signal: controller.signal }).then(list => {
+      if (controller.signal.aborted) return
       setModels(list)
-      if (list.length === 1) setModelId(list[0].id)
+      setModelId(current => list.some(item => item.id === current)
+        ? current : (list.find(item => item.is_default)?.id || (list.length === 1 ? list[0].id : '')))
     }).catch(() => {
       if (!controller.signal.aborted) setError('Models could not be loaded. Refresh to try again.')
     })
     return () => controller.abort()
-  }, [])
+  }, [aspect, steps, modelRefresh])
 
   useLayoutEffect(() => {
     const field = textarea.current
@@ -57,7 +62,7 @@ export function App() {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (pending || !prompt.trim() || !model) return
+    if (pending || !prompt.trim() || !model || model.free_runs_left === 0) return
     await run({
       prompt, aspect, model: model.id, enhance,
       seed: seed === '' ? undefined : Number(seed),
@@ -76,6 +81,7 @@ export function App() {
       setError((cause as Error).message)
     } finally {
       setPending(false)
+      setModelRefresh(value => value + 1)
     }
   }
 
@@ -122,7 +128,7 @@ export function App() {
             <label className="model-label">Model
               <select value={modelId} onChange={event => { setModelId(event.target.value); setSteps('') }}>
                 {!model && <option value="" disabled>Choose a model</option>}
-                {models.map(item => <option value={item.id} key={item.id}>{item.label}</option>)}
+                {models.map(item => <option value={item.id} key={item.id}>{item.label}{item.free_runs_left === 0 ? ' (limit reached)' : ''}</option>)}
               </select>
             </label>
             <fieldset className="ratios">
@@ -132,18 +138,20 @@ export function App() {
                 <span>{ratio}</span>
               </label>)}</div>
             </fieldset>
-            <button type="submit" className="primary" disabled={pending || !model || !prompt.trim()}>{pending ? 'Generating…' : 'Generate'}</button>
+            <button type="submit" className="primary" disabled={pending || !model || model.free_runs_left === 0 || !prompt.trim()}>{pending ? 'Generating…' : 'Generate'}</button>
           </div>
           <details className="advanced">
             <summary>Advanced</summary>
             <div className="advanced-fields">
               <label>Seed<input type="number" min="0" max="4294967295" step="1" value={seed} placeholder="Random" onChange={event => setSeed(event.target.value)} /></label>
-              <label>Steps<input type="number" min={model?.min_steps ?? 1} max={model?.max_steps ?? 8} step="1" value={steps} placeholder={String(model?.default_steps ?? 8)} onChange={event => setSteps(event.target.value)} /></label>
+              <label>Steps<input type="number" min={model?.min_steps ?? 1} max={model?.max_steps ?? 8} step="1" disabled={model?.min_steps === model?.max_steps} value={steps} placeholder={String(model?.default_steps ?? 8)} onChange={event => setSteps(event.target.value)} /></label>
               <label className="checkbox"><input type="checkbox" checked={enhance} onChange={event => setEnhance(event.target.checked)} /> Enhance prompt</label>
             </div>
           </details>
         </form>
-        <p className="meta" aria-live="polite">{model?.id === 'mock' ? 'Mock mode' : ''}</p>
+        <p className="meta" aria-live="polite">{model?.id === 'mock' ? 'Mock mode' : model?.free_runs_left === 0
+          ? '0 free generations left today. Try another model or wait until 00:00 UTC.'
+          : model?.free_runs_left != null ? `~${model.free_runs_left} free generations left today (est.)` : ''}</p>
         {error && <p className="error" role="alert">{error}</p>}
       </section>
       <section className="result" aria-label="Generated image" aria-busy={pending}>
@@ -159,6 +167,9 @@ export function App() {
               })}><RotateCcw size={16} /> Regenerate</button>
               <button type="button" className="secondary" onClick={() => usePrompt(result.prompt)}><Pencil size={16} /> Use as starting prompt</button>
             </div>
+            {result.prompt_used !== result.prompt && <details className="prompt-used">
+              <summary>Prompt used</summary><p>{result.prompt_used}</p>
+            </details>}
             <p className="meta" role="status">{actionStatus}</p>
           </>}
       </section>
