@@ -2,6 +2,7 @@ import { Image, Moon, Sun } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { api, generate, type Generation, type Model } from './api'
 import { APP_NAME, ASPECTS, MAX_PROMPT, type Aspect } from './config'
+import pixelCat from './assets/pixel-cat.svg'
 
 export function App() {
   const [theme, setTheme] = useState(() => localStorage.getItem('img-gen-theme'))
@@ -83,6 +84,7 @@ export function App() {
       <section className="composer" aria-labelledby="title">
         <h1 id="title">Generate an image</h1>
         <form className="prompt-bar" onSubmit={submit}>
+          <img className="pixel-cat" src={pixelCat} alt="" width="57" height="48" />
           <label className="sr-only" htmlFor="prompt">Image prompt</label>
           <textarea ref={textarea} id="prompt" maxLength={MAX_PROMPT} rows={3} value={prompt}
             placeholder="Describe the image you want to create…" required
