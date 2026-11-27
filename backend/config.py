@@ -1,0 +1,49 @@
+import os
+from pathlib import Path
+from typing import Literal
+
+import yaml
+from dotenv import load_dotenv
+from pydantic import BaseModel
+
+BACKEND_DIR = Path(__file__).resolve().parent
+ROOT_DIR = BACKEND_DIR.parent
+load_dotenv(BACKEND_DIR / ".env")
+
+DATA_DIR = ROOT_DIR / os.getenv("IMG_GEN_DATA_DIR", "data/img-gen")
+ACCOUNT_ID = os.getenv("CLOUDFLARE_ACCOUNT_ID", "").strip()
+API_TOKEN = os.getenv("CLOUDFLARE_API_TOKEN", "").strip()
+
+ASPECTS = {"1:1": (1024, 1024), "3:2": (1024, 684), "2:3": (684, 1024), "16:9": (1024, 576)}
+Aspect = Literal["1:1", "3:2", "2:3", "16:9"]
+MAX_SEED = 2**32 - 1
+
+
+class ModelSpec(BaseModel):
+    label: str
+    model: str
+    request_format: Literal["mock", "json", "multipart"]
+    default_steps: int
+    min_steps: int
+    max_steps: int
+    native_size: tuple[int, int] | None = None
+    per_tile: float = 0
+    per_step: float = 0
+
+
+class CloudflareSpec(BaseModel):
+    daily_neurons: float
+    usd_per_neuron: float
+
+
+class Config(BaseModel):
+    cloudflare: CloudflareSpec
+    models: dict[str, ModelSpec]
+
+
+CONFIG = Config.model_validate(yaml.safe_load((BACKEND_DIR / "providers.yaml").read_text()))
+MOCK = ModelSpec(label="Mock", model="mock", request_format="mock", default_steps=8, min_steps=1, max_steps=8)
+
+
+def available_models() -> dict[str, ModelSpec]:
+    return CONFIG.models if ACCOUNT_ID and API_TOKEN else {"mock": MOCK}

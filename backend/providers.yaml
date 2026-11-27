@@ -1,0 +1,16 @@
+# https://developers.cloudflare.com/workers-ai/platform/pricing/
+cloudflare:
+  daily_neurons: 10000
+  usd_per_neuron: 0.000011
+models:
+  fast:
+    label: Fast
+    # https://developers.cloudflare.com/workers-ai/models/flux-1-schnell/
+    model: "@cf/black-forest-labs/flux-1-schnell"
+    request_format: json
+    default_steps: 8
+    min_steps: 1
+    max_steps: 8
+    native_size: [1024, 1024]
+    per_tile: 4.80
+    per_step: 9.60

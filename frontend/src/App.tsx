@@ -1,6 +1,6 @@
-import { Image, Moon, Sun } from 'lucide-react'
+import { Copy, Download, Image, Moon, Pencil, RotateCcw, Sun } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
-import { api, generate, type Generation, type Model } from './api'
+import { api, generate, type GenerateInput, type Generation, type Model } from './api'
 import { APP_NAME, ASPECTS, MAX_PROMPT, type Aspect } from './config'
 import pixelCat from './assets/pixel-cat.svg'
 
@@ -16,6 +16,8 @@ export function App() {
   const [enhance, setEnhance] = useState(true)
   const [result, setResult] = useState<Generation>()
   const [pending, setPending] = useState(false)
+  const [actionStatus, setActionStatus] = useState('')
+  const [pendingAspect, setPendingAspect] = useState<Aspect>('1:1')
   const [error, setError] = useState('')
   const textarea = useRef<HTMLTextAreaElement>(null)
   const dark = theme ? theme === 'dark' : systemDark
@@ -56,19 +58,40 @@ export function App() {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (pending || !prompt.trim() || !model) return
+    await run({
+      prompt, aspect, model: model.id, enhance,
+      seed: seed === '' ? undefined : Number(seed),
+      steps: steps === '' ? undefined : Number(steps),
+    })
+  }
+
+  async function run(input: GenerateInput) {
     setPending(true)
+    setPendingAspect(input.aspect)
     setError('')
+    setActionStatus('')
     try {
-      setResult(await generate({
-        prompt, aspect, model: model.id, enhance,
-        seed: seed === '' ? undefined : Number(seed),
-        steps: steps === '' ? undefined : Number(steps),
-      }))
+      setResult(await generate(input))
     } catch (cause) {
       setError((cause as Error).message)
     } finally {
       setPending(false)
     }
+  }
+
+  async function copyPrompt(text: string) {
+    setActionStatus('')
+    try {
+      await navigator.clipboard.writeText(text)
+      setActionStatus('Prompt copied.')
+    } catch {
+      setActionStatus('Could not copy the prompt.')
+    }
+  }
+
+  function usePrompt(text: string) {
+    setPrompt(text)
+    textarea.current?.focus()
   }
 
   return <>
@@ -115,7 +138,7 @@ export function App() {
             <summary>Advanced</summary>
             <div className="advanced-fields">
               <label>Seed<input type="number" min="0" max="4294967295" step="1" value={seed} placeholder="Random" onChange={event => setSeed(event.target.value)} /></label>
-              <label>Steps<input type="number" min="1" max={model?.max_steps ?? 8} step="1" value={steps} placeholder={String(model?.default_steps ?? 8)} onChange={event => setSteps(event.target.value)} /></label>
+              <label>Steps<input type="number" min={model?.min_steps ?? 1} max={model?.max_steps ?? 8} step="1" value={steps} placeholder={String(model?.default_steps ?? 8)} onChange={event => setSteps(event.target.value)} /></label>
               <label className="checkbox"><input type="checkbox" checked={enhance} onChange={event => setEnhance(event.target.checked)} /> Enhance prompt</label>
             </div>
           </details>
@@ -125,8 +148,19 @@ export function App() {
       </section>
       <section className="result" aria-label="Generated image" aria-busy={pending}>
         <p className="sr-only" role="status">{pending ? 'Generating image' : result ? 'Image ready' : ''}</p>
-        {pending ? <div className="skeleton" aria-hidden="true" style={{ aspectRatio: aspect.replace(':', ' / ') }} />
-          : result && <img src={result.image_url} alt={result.prompt_used} />}
+        {pending ? <div className="skeleton" aria-hidden="true" style={{ aspectRatio: pendingAspect.replace(':', ' / ') }} />
+          : result && <>
+            <img src={result.image_url} alt={result.prompt_used} />
+            <div className="result-actions">
+              <a className="secondary" href={result.image_url} download><Download size={16} /> Download</a>
+              <button type="button" className="secondary" onClick={() => copyPrompt(result.prompt)}><Copy size={16} /> Copy prompt</button>
+              <button type="button" className="secondary" onClick={() => run({
+                prompt: result.prompt, model: result.model, aspect: result.aspect, steps: result.steps, enhance: result.enhance,
+              })}><RotateCcw size={16} /> Regenerate</button>
+              <button type="button" className="secondary" onClick={() => usePrompt(result.prompt)}><Pencil size={16} /> Use as starting prompt</button>
+            </div>
+            <p className="meta" role="status">{actionStatus}</p>
+          </>}
       </section>
     </main>
   </>

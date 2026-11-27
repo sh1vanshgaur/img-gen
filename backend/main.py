@@ -1,11 +1,10 @@
 import os
-from pathlib import Path
 
-from dotenv import load_dotenv
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-load_dotenv(Path(__file__).with_name(".env"))
+from .generation import router
+
 app = FastAPI(title="Img Gen")
 app.add_middleware(
     CORSMiddleware,
@@ -19,13 +18,9 @@ app.add_middleware(
     allow_methods=["GET", "POST"],
     allow_headers=["Content-Type"],
 )
+app.include_router(router)
 
 
 @app.get("/api/health")
 async def health() -> dict[str, str]:
     return {"status": "ok"}
-
-
-from .generation import router
-
-app.include_router(router)

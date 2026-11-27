@@ -85,3 +85,6 @@ select, .advanced-fields input[type='number'] { background: var(--surface); bord
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
 .pixel-cat { position: absolute; bottom: 100%; right: 17px; width: 57px; height: 48px; image-rendering: pixelated; shape-rendering: crispEdges; pointer-events: none; }
+.result-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-top: 14px; }
+.secondary { display: inline-flex; align-items: center; gap: 6px; background: var(--surface); border: 1px solid var(--line); border-radius: 9px; min-height: 38px; padding: 6px 10px; font-size: .84rem; text-decoration: none; }
+.secondary:hover { background: var(--subtle); }

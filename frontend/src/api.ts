@@ -4,6 +4,7 @@ export type Model = {
   id: string
   label: string
   default_steps: number
+  min_steps: number
   max_steps: number
   free_runs_left: number | null
 }
@@ -18,7 +19,9 @@ export type GenerateInput = {
 }
 
 export type Generation = Required<GenerateInput> & {
+  id: string
   image_url: string
+  created_at: string
   prompt_used: string
   latency_ms: number
   est_cost_usd: number

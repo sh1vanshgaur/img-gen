@@ -1,55 +1,127 @@
-from base64 import b64encode
+from datetime import datetime, timezone
 from secrets import randbelow
-from typing import Annotated, Literal
+from typing import Annotated
+from uuid import UUID, uuid4
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query, Response
 from pydantic import BaseModel, Field, StringConstraints
+from sqlalchemy import select
 
+from . import config
+from .config import ASPECTS, DATA_DIR, MAX_SEED, Aspect
+from .providers import ImageResult
+from .providers.cloudflare import CloudflareProvider, ProviderError
 from .providers.mock import MockProvider
+from .storage import GenerationRow, make_storage, utc_now
 
 router = APIRouter(prefix="/api")
-ASPECTS = {"1:1": (1024, 1024), "3:2": (1024, 683), "2:3": (683, 1024), "16:9": (1024, 576)}
-MAX_SEED = 2**32 - 1
+sessions = make_storage(DATA_DIR)
+EXTENSIONS = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}
 
 
 class GenerateRequest(BaseModel):
     prompt: Annotated[str, StringConstraints(min_length=1, max_length=500, strip_whitespace=True)]
-    aspect: Literal["1:1", "3:2", "2:3", "16:9"] = "1:1"
-    model: Literal["mock"] = "mock"
+    aspect: Aspect = "1:1"
+    model: Annotated[str, StringConstraints(max_length=32)]
     seed: Annotated[int, Field(ge=0, le=MAX_SEED)] | None = None
-    steps: Annotated[int, Field(ge=1, le=8)] | None = None
+    steps: Annotated[int, Field(ge=1)] | None = None
     enhance: bool = True
 
 
 class Generation(BaseModel):
+    id: UUID
     image_url: str
     prompt: str
     prompt_used: str
-    aspect: str
+    aspect: Aspect
     model: str
     seed: int
     steps: int
+    enhance: bool
     latency_ms: int
     est_cost_usd: float
+    created_at: datetime
+
+
+def public_result(row: GenerationRow) -> Generation:
+    return Generation(
+        id=UUID(row.id), image_url=f"/api/images/{row.id}", prompt=row.prompt,
+        prompt_used=row.prompt_used, aspect=row.aspect, model=row.model, seed=row.seed,
+        steps=row.steps, enhance=row.enhance, latency_ms=row.latency_ms,
+        est_cost_usd=row.est_cost_usd, created_at=row.created_at.replace(tzinfo=timezone.utc),
+    )
+
+
+def save_image(data: GenerateRequest, prompt_used: str, seed: int, steps: int, result: ImageResult) -> Generation:
+    if not result.output:
+        raise HTTPException(502, "Generation failed. Try again.")
+    id = uuid4()
+    filename = f"{id}.{EXTENSIONS[result.mime]}"
+    image_dir = DATA_DIR / "images"
+    image_dir.mkdir(exist_ok=True)
+    file = image_dir / filename
+    row = GenerationRow(
+        id=str(id), image_name=filename, mime=result.mime, prompt=data.prompt, prompt_used=prompt_used,
+        aspect=data.aspect, model=data.model, seed=seed, steps=steps, enhance=data.enhance,
+        latency_ms=result.latency_ms, est_cost_usd=result.est_cost_usd, created_at=utc_now(),
+    )
+    try:
+        file.write_bytes(result.output)
+        with sessions.begin() as session:
+            session.add(row)
+    except Exception:
+        file.unlink(missing_ok=True)
+        raise
+    return public_result(row)
 
 
 @router.get("/models")
 async def models():
-    return [{"id": "mock", "label": "Mock", "default_steps": 8, "max_steps": 8, "free_runs_left": None}]
+    return [
+        {"id": id, "label": spec.label, "default_steps": spec.default_steps, "min_steps": spec.min_steps,
+         "max_steps": spec.max_steps, "free_runs_left": None}
+        for id, spec in config.available_models().items()
+    ]
 
 
 @router.post("/generate")
 async def generate(data: GenerateRequest) -> Generation:
+    spec = config.available_models().get(data.model)
+    if not spec:
+        raise HTTPException(422, "Choose an available model.")
     seed = data.seed if data.seed is not None else randbelow(MAX_SEED + 1)
-    steps = data.steps or 8
+    steps = data.steps if data.steps is not None else spec.default_steps
+    if not spec.min_steps <= steps <= spec.max_steps:
+        raise HTTPException(422, f"{spec.label} accepts {spec.min_steps}–{spec.max_steps} steps.")
+    provider = MockProvider() if spec.request_format == "mock" else CloudflareProvider(config.ACCOUNT_ID, config.API_TOKEN, spec)
     try:
-        result = await MockProvider().generate(data.prompt, ASPECTS[data.aspect], seed, steps)
+        result = await provider.generate(data.prompt, ASPECTS[data.aspect], seed, steps)
+    except ProviderError as error:
+        raise HTTPException(error.status, str(error)) from None
     except Exception:
         raise HTTPException(502, "Generation failed. Try again.") from None
-    if not result.output:
-        raise HTTPException(502, "Generation failed. Try again.")
-    return Generation(
-        image_url=f"data:{result.mime};base64,{b64encode(result.output).decode()}",
-        prompt=data.prompt, prompt_used=data.prompt, aspect=data.aspect, model=data.model,
-        seed=seed, steps=steps, latency_ms=result.latency_ms, est_cost_usd=result.est_cost_usd,
-    )
+    return save_image(data, data.prompt, seed, steps, result)
+
+
+@router.get("/images/{id}")
+async def image(id: UUID):
+    with sessions() as session:
+        row = session.get(GenerationRow, str(id))
+        if not row:
+            raise HTTPException(404, "Image not found.")
+        try:
+            image_bytes = (DATA_DIR / "images" / row.image_name).read_bytes()
+        except FileNotFoundError:
+            raise HTTPException(404, "Image not found.") from None
+        return Response(image_bytes, media_type=row.mime, headers={
+            "Content-Disposition": f'inline; filename="{row.image_name}"',
+            "X-Content-Type-Options": "nosniff",
+        })
+
+
+@router.get("/history")
+async def history(page: Annotated[int, Query(ge=1, le=10000)] = 1, limit: Annotated[int, Query(ge=1, le=36)] = 12):
+    with sessions() as session:
+        rows = session.scalars(select(GenerationRow).order_by(GenerationRow.created_at.desc(), GenerationRow.id.desc())
+                               .offset((page - 1) * limit).limit(limit + 1)).all()
+        return {"items": [public_result(row) for row in rows[:limit]], "has_more": len(rows) > limit}
