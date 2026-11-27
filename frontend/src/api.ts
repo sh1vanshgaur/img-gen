@@ -1,40 +1,42 @@
-export type Mode = 'generate' | 'caption'
+import type { Aspect } from './config'
 
-export type Baker = {
+export type Model = {
   id: string
-  name: string
+  label: string
+  default_steps: number
+  max_steps: number
+  free_runs_left: number | null
+}
+
+export type GenerateInput = {
+  prompt: string
+  aspect: Aspect
   model: string
-  color: string
-  modes: Mode[]
+  seed?: number
+  steps?: number
+  enhance: boolean
 }
 
-export type Bake = {
-  id: string
-  baker: string
-  contestant_id?: string | null
-  model?: string | null
-  output: string | null
-  latency_ms?: number | null
-  est_cost_usd?: number | null
-  error: string | null
-}
-
-export type Round = {
-  id: string
-  mode: Mode
-  input_text: string | null
-  results: Bake[]
+export type Generation = Required<GenerateInput> & {
+  image_url: string
+  prompt_used: string
+  latency_ms: number
+  est_cost_usd: number
 }
 
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`/api${path}`, init)
   if (!response.ok) {
     const body = await response.json().catch(() => null)
-    throw new Error(typeof body?.detail === 'string' ? body.detail : 'The kitchen hit a snag. Please try again.')
+    throw new Error(typeof body?.detail === 'string' ? body.detail : 'The request failed. Try again.')
   }
   return response.json()
 }
 
-export function json(data: unknown): RequestInit {
-  return { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }
+export function generate(input: GenerateInput) {
+  return api<Generation>('/generate', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  })
 }

@@ -1,34 +1,131 @@
-import { Arena } from './Arena'
-import { ChefHat, Moon, Sun } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { Image, Moon, Sun } from 'lucide-react'
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
+import { api, generate, type Generation, type Model } from './api'
+import { APP_NAME, ASPECTS, MAX_PROMPT, type Aspect } from './config'
 
 export function App() {
-  const [dark, setDark] = useState(() => {
-    const saved = localStorage.getItem('bake-theme')
-    return saved ? saved === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches
-  })
+  const [theme, setTheme] = useState(() => localStorage.getItem('img-gen-theme'))
+  const [systemDark, setSystemDark] = useState(() => matchMedia('(prefers-color-scheme: dark)').matches)
+  const [models, setModels] = useState<Model[]>([])
+  const [modelId, setModelId] = useState('')
+  const [prompt, setPrompt] = useState('')
+  const [aspect, setAspect] = useState<Aspect>('1:1')
+  const [seed, setSeed] = useState('')
+  const [steps, setSteps] = useState('')
+  const [enhance, setEnhance] = useState(true)
+  const [result, setResult] = useState<Generation>()
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState('')
+  const textarea = useRef<HTMLTextAreaElement>(null)
+  const dark = theme ? theme === 'dark' : systemDark
+  const model = models.find(item => item.id === modelId)
+
+  useEffect(() => {
+    document.title = APP_NAME
+    const media = matchMedia('(prefers-color-scheme: dark)')
+    const update = (event: MediaQueryListEvent) => setSystemDark(event.matches)
+    media.addEventListener('change', update)
+    return () => media.removeEventListener('change', update)
+  }, [])
 
   useEffect(() => {
     document.documentElement.dataset.theme = dark ? 'dark' : 'light'
-    localStorage.setItem('bake-theme', dark ? 'dark' : 'light')
-  }, [dark])
+    if (theme) localStorage.setItem('img-gen-theme', theme)
+  }, [dark, theme])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    api<Model[]>('/models', { signal: controller.signal }).then(list => {
+      setModels(list)
+      if (list.length === 1) setModelId(list[0].id)
+    }).catch(() => {
+      if (!controller.signal.aborted) setError('Models could not be loaded. Refresh to try again.')
+    })
+    return () => controller.abort()
+  }, [])
+
+  useLayoutEffect(() => {
+    const field = textarea.current
+    if (field) {
+      field.style.height = 'auto'
+      field.style.height = `${field.scrollHeight}px`
+    }
+  }, [prompt])
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (pending || !prompt.trim() || !model) return
+    setPending(true)
+    setError('')
+    try {
+      setResult(await generate({
+        prompt, aspect, model: model.id, enhance,
+        seed: seed === '' ? undefined : Number(seed),
+        steps: steps === '' ? undefined : Number(steps),
+      }))
+    } catch (cause) {
+      setError((cause as Error).message)
+    } finally {
+      setPending(false)
+    }
+  }
 
   return <>
     <header className="site-header">
-      <div className="wrap topbar">
-        <a className="brand" href="/"><span><ChefHat size={22} /></span>Pixel Bake-Off</a>
-        <button className="icon-button" onClick={() => setDark(!dark)} aria-label={dark ? 'Switch to light theme' : 'Switch to dark theme'}>{dark ? <Sun size={19} /> : <Moon size={19} />}</button>
+      <div className="site-row">
+        <a className="brand" href="/"><Image size={19} aria-hidden="true" />{APP_NAME}</a>
+        <button type="button" className="icon-button" aria-label={dark ? 'Use light theme' : 'Use dark theme'} onClick={() => setTheme(dark ? 'light' : 'dark')}>
+          {dark ? <Sun size={19} /> : <Moon size={19} />}
+        </button>
       </div>
     </header>
-    <main className="wrap">
-      <section className="hero">
-        <div className="hero-copy">
-          <h1>Pixel <em>Bake-Off</em></h1>
-          <p>Give AI bakers the same challenge, compare what comes out of the oven, and crown your favorite.</p>
-        </div>
-        <img src="/oven.webp" alt="" width="660" height="440" />
+    <main className={`workspace${result || pending ? ' has-result' : ''}`}>
+      <section className="composer" aria-labelledby="title">
+        <h1 id="title">Generate an image</h1>
+        <form className="prompt-bar" onSubmit={submit}>
+          <label className="sr-only" htmlFor="prompt">Image prompt</label>
+          <textarea ref={textarea} id="prompt" maxLength={MAX_PROMPT} rows={3} value={prompt}
+            placeholder="Describe the image you want to create…" required
+            onChange={event => setPrompt(event.target.value)}
+            onKeyDown={event => {
+              if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+                event.preventDefault()
+                event.currentTarget.form?.requestSubmit()
+              }
+            }} />
+          <div className="prompt-tools">
+            <label className="model-label">Model
+              <select value={modelId} onChange={event => { setModelId(event.target.value); setSteps('') }}>
+                {!model && <option value="" disabled>Choose a model</option>}
+                {models.map(item => <option value={item.id} key={item.id}>{item.label}</option>)}
+              </select>
+            </label>
+            <fieldset className="ratios">
+              <legend>Aspect ratio</legend>
+              <div className="ratio-list">{ASPECTS.map(ratio => <label key={ratio} className="ratio">
+                <input type="radio" name="aspect" value={ratio} checked={aspect === ratio} onChange={() => setAspect(ratio)} />
+                <span>{ratio}</span>
+              </label>)}</div>
+            </fieldset>
+            <button type="submit" className="primary" disabled={pending || !model || !prompt.trim()}>{pending ? 'Generating…' : 'Generate'}</button>
+          </div>
+          <details className="advanced">
+            <summary>Advanced</summary>
+            <div className="advanced-fields">
+              <label>Seed<input type="number" min="0" max="4294967295" step="1" value={seed} placeholder="Random" onChange={event => setSeed(event.target.value)} /></label>
+              <label>Steps<input type="number" min="1" max={model?.max_steps ?? 8} step="1" value={steps} placeholder={String(model?.default_steps ?? 8)} onChange={event => setSteps(event.target.value)} /></label>
+              <label className="checkbox"><input type="checkbox" checked={enhance} onChange={event => setEnhance(event.target.checked)} /> Enhance prompt</label>
+            </div>
+          </details>
+        </form>
+        <p className="meta" aria-live="polite">{model?.id === 'mock' ? 'Mock mode' : ''}</p>
+        {error && <p className="error" role="alert">{error}</p>}
       </section>
-      <Arena />
+      <section className="result" aria-label="Generated image" aria-busy={pending}>
+        <p className="sr-only" role="status">{pending ? 'Generating image' : result ? 'Image ready' : ''}</p>
+        {pending ? <div className="skeleton" aria-hidden="true" style={{ aspectRatio: aspect.replace(':', ' / ') }} />
+          : result && <img src={result.image_url} alt={result.prompt_used} />}
+      </section>
     </main>
   </>
 }

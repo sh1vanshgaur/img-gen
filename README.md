@@ -1,16 +1,16 @@
-# Pixel Bake-Off
+# Img Gen
 
-A cozy AI arena for image generation and captioning.
+A minimal image generator with a key-free mock mode.
 
 ## Local setup
 
-Use Python 3.11+ and Node 22.12+ (the repo includes an `.nvmrc`).
+Use Python 3.11+ and Node 22.12+ (see `.nvmrc`).
 
 ```sh
 make setup
 make dev
 ```
 
-Open [the arena](http://localhost:5173). The API is at http://localhost:8000 and its health endpoint is `/api/health`. Copy `.env.example` to `.env` to override settings.
+Open [Img Gen](http://localhost:5173). The API health endpoint is `/api/health`. To change settings, copy `backend/.env.example` to `backend/.env`.
 
-Run `make test` for the backend tests and frontend build.
+Run `make test` for the backend tests and frontend production build.

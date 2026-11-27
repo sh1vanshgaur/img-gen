@@ -1,146 +1,109 @@
-# 🍰 Pixel Bake-Off — Agent Instructions
+# Img Gen — Agent Instructions (v2: clean & minimal)
 
-Build a **cute, pastel web app** where AI models "compete" on image generation and image captioning. The user sends one prompt or image to 2–3 providers, sees the outputs side by side with **latency and estimated cost**, votes blind on the best one, and a leaderboard builds up over time.
+This **replaces the previous version of this file**. Build a **clean, minimal AI image generation website**. One prompt bar, great-looking results, nothing else competing for attention. The only decoration is a small **pixelated cat** that sits on the prompt bar.
 
-Work milestone by milestone. Commit after each one. Do not skip ahead. Ask only if you are truly blocked; otherwise make a sensible choice and note it in the README.
+A Milestone 1 scaffold already exists (React/Vite in `frontend/`, FastAPI in `backend/`, a `Makefile`). **Keep the scaffold and stack. Remove the old bakery/pastel theme, the oven image and any bakery art or microcopy, and rework the UI as described below.** Work milestone by milestone and commit after each one.
 
 ---
 
 ## 1. Product
 
-**Name:** Pixel Bake-Off
-**Vibe:** cozy bakery meets arcade. Each provider is a little baker mascot, and each result is a "bake" that comes out of the oven.
+A single-page generator:
+1. The user types a prompt in a large prompt bar and presses Enter or clicks Generate.
+2. The image appears large and centered, with a skeleton while loading.
+3. Actions on a result: **Download**, **Copy prompt**, **Regenerate** (new seed), **Use as starting prompt** (puts the prompt back in the bar).
+4. A quiet **history** grid (collapsible, below or in a side drawer) shows previous images, stored in SQLite and served from disk.
 
-### Two modes (tabs)
-1. **Generate:** the user types a prompt and picks 2–3 providers. Each returns an image.
-2. **Caption:** the user uploads an image and picks a style (short, detailed, alt-text, funny). 2–3 providers each return a caption.
+### Prompt bar controls (keep it tidy)
+- Text area (auto-grows, max 500 chars), Enter to submit, Shift+Enter for a newline.
+- **Model** dropdown with human names: Fast / Balanced / Best (see §3).
+- **Aspect ratio** chips: 1:1, 3:2, 2:3, 16:9.
+- An **Advanced** disclosure containing seed, steps, and an "Enhance prompt" toggle.
+- A small, muted line: "~N free generations left today (est.)".
 
-### Core flow
-1. User submits input and the providers run **in parallel**.
-2. Results appear as cards, **anonymized** as "Baker A / B / C" in random order (blind mode, on by default).
-3. Each card shows the output plus a skeleton and oven animation while loading.
-4. User picks the winner (a 🏆 button) or "tie" or "all bad".
-5. Reveal: provider names, latency (ms), and estimated cost are shown, and the vote is saved.
-6. Leaderboard page shows win rate and Elo per provider, per mode.
-
-### Extra features
-- **Caption → Generate loop:** a "Bake this caption into an image" button on any caption card sends the caption into Generate.
-- **History page:** past rounds as a gallery, with filters for mode and provider.
-- **Share/Download:** download an image or copy a caption.
-- **Blind mode toggle:** when off, names are visible from the start.
+### Explicitly out of scope now
+The previous arena features (multi-provider compare, blind voting, Elo leaderboard) and the captioning mode are **removed from the UI**. Delete the dead code if it exists, or move it to a `legacy/` folder. Do not build them. No accounts, payments, video, or editing.
 
 ---
 
-## 2. Stack
+## 2. Design: clean and minimal
 
-- **Frontend:** React + Vite + TypeScript + Tailwind, Framer Motion for animation
-- **Backend:** FastAPI (Python 3.11+), httpx async, Pydantic models
-- **DB:** SQLite via SQLAlchemy
-- **Config:** `.env` for keys, `providers.yaml` for provider/model metadata and prices
-- **Tests:** pytest for the backend, Vitest for key frontend logic (Elo, state)
-- **Run:** `docker compose up` or two commands (`make dev`)
+- **Palette:** near-white `#FAFAF9` background with `#111` text in light mode, and `#0E0E10` with `#EDEDED` in dark mode. One restrained accent colour for the primary button and focus rings (e.g. a single calm indigo). Everything else is neutral greys. Respect `prefers-color-scheme` and add a small theme toggle.
+- **Type:** Inter (Google Fonts, with a system-ui fallback). Two weights. Generous size and line height.
+- **Layout:** centred column, max width about 720px for the prompt bar and about 1100px for results, with lots of whitespace. The prompt bar is the hero, either vertically centred on first load or docked at the bottom once an image exists. Mobile-first and fully usable at 375px.
+- **Components:** thin 1px borders, 12–16px radii, very subtle shadows, no gradients. No emojis, confetti, mascots or playful microcopy. Labels are plain and short ("Generate", "Download", "Aspect ratio").
+- **Motion:** only subtle fades and a skeleton shimmer. Nothing bouncy. Disable everything under `prefers-reduced-motion`.
+- **Accessibility:** WCAG AA contrast, visible focus rings, keyboard operable, descriptive alt text (use the prompt), `aria-live` for status and errors.
+- The app name is a working title ("Img Gen"). Keep it in one config constant so it's easy to rename.
 
-API keys never reach the client.
-
----
-
-## 3. Provider abstraction (most important part)
-
-```python
-class CaptionProvider(Protocol):
-    id: str
-    async def caption(self, image: bytes, mime: str, style: str) -> CaptionResult: ...
-
-class ImageProvider(Protocol):
-    id: str
-    async def generate(self, prompt: str, size: str, seed: int | None) -> ImageResult: ...
-```
-
-`CaptionResult` and `ImageResult` include: `output` (text, or image bytes/URL), `latency_ms`, `model`, `est_cost_usd`, and `error` (nullable).
-
-Rules:
-- Each provider lives in its own file under `backend/providers/`. Adding one means adding one file plus a `providers.yaml` entry.
-- Implement a **MockProvider** (placeholder images, canned captions, random latency) so the whole app works with **no keys**. Build and test against it first.
-- Real providers, implemented in this order and each enabled only if its key is present. **Free-first:** the app must be fully usable on free tiers.
-  - **Generation (free, build first):** **Cloudflare Workers AI** is the primary provider (free daily allowance of 10,000 Neurons, resets 00:00 UTC, no credit card). It hosts several text-to-image models (e.g. FLUX.1 schnell, a FLUX.2 variant, SDXL), so register **each model as its own arena contestant** behind one `CloudflareImageProvider` class and one set of credentials (`CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`). Check Cloudflare's current model catalog and pricing page for exact model IDs and neuron costs, and read the free allowance from config, not hardcoded.
-  - **Generation (free, best-effort extra):** Pollinations.ai, which needs no API key. Reliability and limits are unverified, so treat failures as normal, show a friendly error card, and never let it block a round.
-  - **Generation (optional, paid or tiny free credits):** Hugging Face Inference Providers (free accounts only get about $0.10/month in credits), OpenAI images, Together AI. Do not assume any of these are free. Gemini image generation models are reported as unavailable on the Gemini API free tier (quota limit 0), so leave them out unless the user enables billing.
-  - **Captioning (free, build first):** Google Gemini vision via a free AI Studio key. Verify the current free-tier model and rate limits in the docs before coding.
-  - **Captioning (optional):** Hugging Face (a BLIP or VLM model, subject to the tiny credit budget), OpenAI vision (paid).
-- Free-tier awareness: each provider config has `free_tier: {limit, unit, resets}` metadata. Track usage locally per day, show a small "free runs left today (est.)" badge in the UI, and disable a contestant with a clear message when its allowance is used up (or when the provider returns 429/quota errors) instead of retrying forever.
-- Because several contestants can share one provider account, the leaderboard ranks **models** (`provider_id` + `model`), not accounts. A round may include 2–3 models, including several from the same provider.
-- Cost is an **estimate** from a static price table in `providers.yaml` (per image, per 1K tokens, or per Neuron for Cloudflare, at its published paid rate of $0.011 per 1,000 Neurons). Label it "est." in the UI. For free-tier runs, show both "free" and the would-be paid cost, so the cost comparison between models stays meaningful.
-- One provider failing must not break a round. Show a friendly error card ("this baker burnt the cake 🔥") and let the vote ignore it.
-- Timeouts of 60s, 2 retries with exponential backoff on 429/5xx.
+### The pixel cat (personal touch)
+- A small **pixel-art cat** sits on the **top edge of the prompt bar**, near the left or right corner, as if perched on it. Roughly 48–64px tall, never covering the text area or controls, and it must not shift the layout.
+- **Do NOT generate it, draw it yourself, or use the imagegen skill. Do not use any AI-generated image.** Source an existing **SVG or vector** from the internet:
+  1. Search for a pixel-art cat SVG on sources with clear licences (e.g. SVG Repo, OpenGameArt, Iconify icon sets, itch.io free assets).
+  2. Accept only **CC0 / public domain / MIT or equivalent** licences. Check the licence on the source page itself. If the licence is unclear or "non-commercial only", skip it.
+  3. Save it as `frontend/src/assets/pixel-cat.svg`, and record the author, source URL and licence in a new `CREDITS.md`.
+  4. If the best match is a PNG sprite, only convert it to SVG if its licence allows derivatives (trace the pixel grid exactly into `<rect>` elements, not an auto-smoothing tracer). Otherwise pick a different asset.
+  5. Render it crisp: `shape-rendering: crispEdges` and `image-rendering: pixelated`. Use `currentColor` or CSS variables where the SVG allows, so it works in light and dark mode. If it doesn't, ensure it looks fine on both backgrounds.
+  6. Optional, only if the SVG has separate shapes: a very subtle idle blink or tail flick via CSS, disabled under reduced motion.
+- **If no suitable licensed asset can be found, stop and ask the user. Do not fabricate one.**
+- Do not use the imagegen skill anywhere in this project. All other art is simple CSS.
 
 ---
 
-## 4. API
+## 3. Image quality (a known problem: results looked bad)
 
-| Method | Path | Purpose |
-|---|---|---|
-| GET | `/api/providers` | enabled providers, capabilities, prices |
-| POST | `/api/rounds/generate` | `{prompt, size, providers[]}` → round with results |
-| POST | `/api/rounds/caption` | multipart: image, style, providers[] |
-| POST | `/api/rounds/{id}/vote` | `{winner: result_id \| "tie" \| "none"}` |
-| GET | `/api/rounds` | history (paginated, filters) |
-| GET | `/api/leaderboard?mode=` | win rate, Elo, avg latency, avg cost |
+Cause: the default fast model (FLUX.1 schnell, 4 steps) trades quality for speed, and free-tier allowances reward cheap models. Fix it on three fronts.
 
-Rounds are returned with results anonymized until a vote is cast (or blind mode is off). The server decides the reveal, not the client.
+1. **Model tiers on Cloudflare Workers AI** (free allowance: 10,000 Neurons/day, resets 00:00 UTC; credentials `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`). Check Cloudflare's *current* model catalog and pricing page for the exact model IDs and neuron costs, and keep them in `providers.yaml`, never hardcoded:
+   - **Fast:** `flux-1-schnell`, with steps raised to the model's maximum (currently 8) instead of the default 4.
+   - **Balanced:** a FLUX.2 klein variant (the smaller one is cheap per image).
+   - **Best:** the highest-quality model that still fits the free allowance, e.g. the larger FLUX.2 klein. It costs far more Neurons per image, so only a few free generations a day. Show this tradeoff honestly in the UI via the "free generations left" estimate per tier.
+   - Compute each tier's estimated cost per image from the published neuron pricing and the chosen size and steps, and use it for the remaining-runs estimate.
+2. **Prompt enhancement (optional toggle, default on):** before generating, send the prompt to the free Gemini text model (`GEMINI_API_KEY`) with a short system prompt that expands it into a detailed, photographic or illustrative description (subject, lighting, composition, style) *without changing the user's intent*. Show the enhanced prompt in a collapsible "Prompt used" line so it's transparent. Fall back silently to the original prompt if Gemini is down or rate-limited.
+3. **Resolution and aspect:** default to 1024px on the long side. Do not upscale small outputs with naive resizing.
 
-**Elo:** K=32, start at 1000, pairwise updates between the winner and each loser. Ties count as 0.5. Put this in a pure, unit-tested function.
+**Benchmark script (dev only, not part of the UI):** `scripts/model_bench.py` runs the same 6 varied prompts (portrait, landscape, product, text-in-image, illustration, abstract) through every configured tier and saves results to `bench/` with the tier and seed in the filename and a simple `index.html` contact sheet. The user will look at it and choose the default tier. Do not pick the default by guesswork.
 
-**Data model:** `rounds(id, mode, input_text, input_image_path, created_at, blind)`, `results(id, round_id, provider_id, model, output_text, output_path, latency_ms, est_cost_usd, error)`, `votes(id, round_id, winner_result_id, outcome)`.
-
----
-
-## 5. Design system (make it cute, and keep it consistent)
-
-- **Palette:** cream `#FFF8F0` background, strawberry `#FF8FA3`, matcha `#B7E4C7`, blueberry `#A5B4FC`, butter `#FFE8A3`, cocoa `#5B4636` for text. Add dark mode with a warm dark cocoa base.
-- **Type:** rounded display font (Fredoka or Nunito) for headings, Inter for body. Load via Google Fonts with a system fallback.
-- **Shapes:** large radii (`rounded-3xl`), soft shadows, thick friendly borders, sticker-style cards.
-- **Mascots:** one simple inline SVG baker per provider (a different color/hat each), with a blinking idle animation. Simple geometric shapes are fine.
-- **Motion:** cards pop in with a spring, the oven "ding" shimmer while loading, confetti on a vote reveal (respect `prefers-reduced-motion`).
-- **Microcopy:** playful but short ("Preheating the models…", "Fresh out of the oven!").
-- **Layout:** mobile-first. Results are a horizontal swipe carousel on mobile and a 2–3 column grid on desktop.
-- **Accessibility:** WCAG AA contrast, visible focus rings, alt text on all generated images (use the prompt), keyboard-operable voting.
+Optional free fallback: Pollinations.ai (no key). Treat it as best-effort and never let a failure break a request.
 
 ---
 
-## 6. Milestones
+## 4. Architecture (unchanged stack, simplified)
 
-1. **Scaffold:** monorepo (`/frontend`, `/backend`), FastAPI health check, Vite app with the theme, `.env.example`, `Makefile`, CORS.
-2. **Mock end to end:** the abstraction, MockProviders, the generate round API, and the UI with cards and loading states.
-3. **Blind voting + reveal:** vote endpoint, reveal logic, confetti, SQLite persistence.
-4. **Caption mode:** upload with preview and validation (JPEG/PNG/WebP, ≤5 MB), style selector, caption cards.
-5. **Real providers (free-first):** Cloudflare Workers AI generation (2–3 models as separate contestants) and Gemini vision captioning first, then Pollinations, then any optional paid providers. Cost table, latency display, and the free-runs-left badge.
-6. **Leaderboard + history:** Elo, win-rate charts (Recharts), the gallery.
-7. **Caption → Generate loop** and the blind-mode toggle.
-8. **Polish and harden:** rate limiting (e.g. slowapi, 20 rounds/hour per IP), error toasts, empty states, 404 page, security headers, prompt length cap (500 chars).
-9. **Ship:** README (architecture diagram, screenshots, setup, how to add a provider), a demo GIF, and deploy notes (Vercel + Render/Railway).
-
----
-
-## 7. Definition of done
-
-- Runs fully with **zero keys** (mock mode) and gets better as keys are added.
-- A complete real demo (generate + caption, blind voting, leaderboard) works using **only free tiers** (Cloudflare Workers AI + Gemini free key, optionally Pollinations), with no credit card.
-- No API keys or secrets in client code, logs, or git history.
-- A failing provider never crashes a round.
-- Blind reveal is enforced server-side.
-- Elo and cost calculations have unit tests, and the backend test suite passes in CI (GitHub Actions).
-- Works well at 375px wide and on desktop, with dark mode.
-- README lets a stranger run it in under 5 minutes.
-
-## 8. Out of scope (for now)
-
-User accounts, payments, video generation, fine-tuning, and image editing and inpainting.
+- **Frontend:** React + Vite + TypeScript + Tailwind. Framer Motion is optional, and only for fades.
+- **Backend:** FastAPI + httpx (async) + Pydantic + SQLite (SQLAlchemy). Keep the existing `Makefile` targets (`setup`, `dev`, `backend`, `frontend`, `test`).
+- **Provider abstraction:** keep a small `ImageProvider` interface (`generate(prompt, size, seed, steps) -> ImageResult` with `latency_ms`, `model`, `est_cost_usd`, `error`). Cloudflare is the main implementation, plus a `MockProvider` (placeholder images, so everything runs with **no keys**), plus optional Pollinations. A `PromptEnhancer` interface with a Gemini implementation and a no-op one.
+- **API:**
+  - `GET /api/models` returns the tiers, their labels and the estimated free runs left today.
+  - `POST /api/generate` takes `{prompt, model, aspect, seed?, steps?, enhance}` and returns the image URL, the prompt used, seed, latency and cost estimate.
+  - `GET /api/history` (paginated) and `DELETE /api/history/{id}`.
+  - `GET /api/health`.
+- **Free-tier tracking:** count Neurons used per UTC day locally, expose "~N left today (est.)", and refuse gracefully (a clear message and the option to switch tier) when the allowance is used up or the API returns 429.
+- **Safety and hardening:** validate and cap inputs (prompt ≤ 500 chars, allowed aspect ratios only), rate limit per IP (e.g. slowapi), 60s timeouts with 2 retries and backoff on 429/5xx, friendly errors (never raw stack traces), keys only in `backend/.env` (never in client code, logs or git), and a `.gitignore` covering `.env`, `.venv`, `node_modules`, and generated images.
 
 ---
 
-## 9. Working agreement
+## 5. Milestones (Milestone 1 scaffold already exists; don't redo it)
 
-- Start by reading this file, then propose the repo structure in a short plan, then begin Milestone 1.
-- After each milestone: run tests, summarize what changed in 3–5 lines, and commit.
-- Prefer small, boring, well-typed code over clever code.
-- Never invent API endpoints or model names. Check each provider's current docs before writing its client and note the doc link in a code comment.
+1. **Reskin:** remove the bakery theme and art, install the minimal design tokens, light/dark theme, and the centred layout with the prompt bar (mock generation only).
+2. **Pixel cat:** find and add a licensed pixel-cat SVG as described in §2, with `CREDITS.md`, placed on the prompt bar. Show the user which asset you chose and its licence.
+3. **Real generation:** Cloudflare provider with the Fast tier, file storage, SQLite history, the result view and its actions (download, copy, regenerate).
+4. **Quality:** the Balanced and Best tiers, the model dropdown, the free-runs estimate, the Gemini prompt enhancer, and `scripts/model_bench.py`. Run the benchmark and tell the user where to find the contact sheet.
+5. **History and polish:** history grid and drawer, delete, empty states, error states, loading skeletons, keyboard shortcuts.
+6. **Harden and ship:** rate limiting, tests (backend: provider mocks, validation, the free-tier counter; frontend: key components), README (setup, env vars, how to add a model), screenshots, deploy notes.
+
+## 6. Definition of done
+
+- Runs with **zero keys** in mock mode, and a full real flow works on **free tiers only** (Cloudflare + a free Gemini key), with no credit card.
+- The UI is visibly minimal: no leftover bakery colours, art or copy anywhere.
+- The pixel cat is a **real, licensed, internet-sourced SVG** (credited in `CREDITS.md`), not generated or hand-drawn by the agent, and it never overlaps controls.
+- The benchmark contact sheet exists so the user can choose the default model tier.
+- No secrets in the repo or client code. A provider failure never crashes the app.
+- Good at 375px and on desktop, in light and dark mode.
+
+## 7. Working agreement
+
+- Read this file first, then do a short plan and start with Milestone 1 of this version (the reskin).
+- After each milestone: run tests, summarize in 3–5 lines, and commit.
+- Never invent API endpoints, model IDs or licences. Check the current docs and source pages, and cite the doc link in a code comment.
+- Don't use the imagegen skill. Ask the user before adding any new dependency that isn't in this spec.
